@@ -4459,7 +4459,7 @@
 				goodix,gpio_irq = <0xffffffff 0x11 0x0>;
 				goodix,chip_id = "GW36T3";
 				goodix,orient = <0x0>;
-				goodix,position = "${fps_position}";
+				goodix,position = "0.0";
 				goodix,min_cpufreq_limit = <0x211b00>;
 				goodix,spiclk_speed = <0x927c00>;
 			};
@@ -5047,6 +5047,7 @@
 				ovt,ubl-max-freq = <0x6acfc0>;
 				ovt,ubl-byte-delay-us = <0x14>;
 				ovt,enable_sysinput_enabled;
+				ovt,support_cs_gpio_control;
 				ovt,area-size = <0x30 0x51 0x1e>;
 				ovt,regulator_lcd_vdd = "lcd_vddi";
 				ovt,regulator_lcd_vsp = "lcd_vsp";
@@ -7054,6 +7055,7 @@
 		target = <0xffffffff>;
 
 		__overlay__ {
+			usb-role-switch;
 
 			dwc3@4e00000 {
 				maximum-speed = "high-speed";

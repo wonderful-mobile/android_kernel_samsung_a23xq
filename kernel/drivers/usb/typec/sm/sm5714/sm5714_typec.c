@@ -81,6 +81,16 @@ static void sm5714_driver_reset(void *_data);
 static void sm5714_get_short_state(void *_data, bool *val);
 void sm5714_set_enable_pd_function(void *_data, int enable);
 
+static bool sm5714_usbpd_i2c_retry_wait(int ret, int *i2c_retry)
+{
+	if (ret >= 0 || ret == -ESHUTDOWN)
+		return false;
+	if ((*i2c_retry)++ >= SM5714_USBPD_I2C_RETRY)
+		return false;
+	usleep_range(1000, 2000);
+	return true;
+}
+
 static int sm5714_usbpd_read_reg(struct i2c_client *i2c, u8 reg, u8 *dest)
 {
 	struct sm5714_usbpd_data *pd_data = dev_get_drvdata(&i2c->dev);
@@ -94,14 +104,14 @@ static int sm5714_usbpd_read_reg(struct i2c_client *i2c, u8 reg, u8 *dest)
 	mutex_lock(&pdic_data->i2c_lock);
 	do {
 		ret = i2c_smbus_read_byte_data(i2c, reg);
-	} while (ret < 0 &&  i2c_retry++ < SM5714_USBPD_I2C_RETRY);
+	} while (sm5714_usbpd_i2c_retry_wait(ret, &i2c_retry));
 	mutex_unlock(&pdic_data->i2c_lock);
 	if (ret < 0) {
 #if IS_ENABLED(CONFIG_USB_HW_PARAM)
 		if (o_notify)
 			inc_hw_param(o_notify, USB_CCIC_I2C_ERROR_COUNT);
 #endif
-		dev_err(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		dev_err_ratelimited(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
 		return ret;
 	}
 	ret &= 0xff;
@@ -121,14 +131,14 @@ static int sm5714_usbpd_write_reg(struct i2c_client *i2c, u8 reg, u8 value)
 	mutex_lock(&pdic_data->i2c_lock);
 	do {
 		ret = i2c_smbus_write_byte_data(i2c, reg, value);
-	} while (ret < 0 &&  i2c_retry++ < SM5714_USBPD_I2C_RETRY);
+	} while (sm5714_usbpd_i2c_retry_wait(ret, &i2c_retry));
 	mutex_unlock(&pdic_data->i2c_lock);
 	if (ret < 0) {
 #if IS_ENABLED(CONFIG_USB_HW_PARAM)
 		if (o_notify)
 			inc_hw_param(o_notify, USB_CCIC_I2C_ERROR_COUNT);
 #endif
-		dev_err(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		dev_err_ratelimited(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
 	}
 	return ret;
 }
@@ -146,14 +156,14 @@ static int sm5714_usbpd_multi_read(struct i2c_client *i2c,
 	mutex_lock(&pdic_data->i2c_lock);
 	do {
 		ret = i2c_smbus_read_i2c_block_data(i2c, reg, count, buf);
-	} while (ret < 0 &&  i2c_retry++ < SM5714_USBPD_I2C_RETRY);
+	} while (sm5714_usbpd_i2c_retry_wait(ret, &i2c_retry));
 	mutex_unlock(&pdic_data->i2c_lock);
 	if (ret < 0) {
 #if IS_ENABLED(CONFIG_USB_HW_PARAM)
 		if (o_notify)
 			inc_hw_param(o_notify, USB_CCIC_I2C_ERROR_COUNT);
 #endif
-		dev_err(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		dev_err_ratelimited(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
 		return ret;
 	}
 	return 0;
@@ -172,14 +182,14 @@ static int sm5714_usbpd_multi_write(struct i2c_client *i2c,
 	mutex_lock(&pdic_data->i2c_lock);
 	do {
 		ret = i2c_smbus_write_i2c_block_data(i2c, reg, count, buf);
-	} while (ret < 0 &&  i2c_retry++ < SM5714_USBPD_I2C_RETRY);
+	} while (sm5714_usbpd_i2c_retry_wait(ret, &i2c_retry));
 	mutex_unlock(&pdic_data->i2c_lock);
 	if (ret < 0) {
 #if IS_ENABLED(CONFIG_USB_HW_PARAM)
 		if (o_notify)
 			inc_hw_param(o_notify, USB_CCIC_I2C_ERROR_COUNT);
 #endif
-		dev_err(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
+		dev_err_ratelimited(dev, "%s reg(0x%x), ret(%d)\n", __func__, reg, ret);
 		return ret;
 	}
 	return 0;
@@ -2257,7 +2267,15 @@ static bool sm5714_poll_status(void *_data, int irq)
 #endif
 
 	ret = sm5714_usbpd_multi_read(i2c, SM5714_REG_INT1, 5, intr);
+	if (ret == -ESHUTDOWN) {
+		pdic_data->status_reg |= MSG_NONE;
+		return true;
+	}
 	ret = sm5714_usbpd_multi_read(i2c, SM5714_REG_STATUS1, 5, status);
+	if (ret == -ESHUTDOWN) {
+		pdic_data->status_reg |= MSG_NONE;
+		return true;
+	}
 
 	if (irq == (-1)) {
 		intr[0] = (status[0] & ENABLED_INT_1);
@@ -3450,7 +3468,14 @@ static irqreturn_t sm5714_pdic_irq_thread(int irq, void *data)
 
 	mutex_lock(&pdic_data->_mutex);
 
-	sm5714_poll_status(pd_data, irq);
+	if (sm5714_poll_status(pd_data, irq)) {
+		mutex_unlock(&pdic_data->_mutex);
+#if defined(CONFIG_ARCH_QCOM) || defined(CONFIG_ARCH_MEDIATEK)
+		__pm_relax(pdic_data->irq_ws);
+#endif
+		msleep(20);
+		return IRQ_NONE;
+	}
 
 	if (sm5714_get_status(pd_data, MSG_NONE))
 		goto out;

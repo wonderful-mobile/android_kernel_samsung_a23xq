@@ -9,6 +9,7 @@
  */
 
 #include <linux/err.h>
+#include <linux/delay.h>
 #include <linux/irq.h>
 #include <linux/interrupt.h>
 #include <linux/gpio.h>
@@ -195,14 +196,12 @@ static irqreturn_t sm5714_irq_thread(int irq, void *data)
 #endif
 
 	ret = sm5714_read_reg(sm5714->charger, SM5714_CHG_REG_INT_SOURCE, &irq_src);
-	pr_info("%s\n irq_src = %x", __func__, irq_src);
 	if (ret) {
-		pr_err("%s:%s fail to read interrupt source: %d\n", MFD_DEV_NAME, __func__, ret);
-#if defined(CONFIG_ARCH_QCOM) || defined(CONFIG_ARCH_MEDIATEK)
-		__pm_relax(sm5714->irq_ws);
-#endif
-		return IRQ_NONE;
+		pr_err_ratelimited("%s:%s fail to read interrupt source: %d\n",
+				   MFD_DEV_NAME, __func__, ret);
+		goto err_read;
 	}
+	pr_info("%s\n irq_src = %x", __func__, irq_src);
 	pr_debug("%s: INT_SOURCE=0x%02x)\n", __func__, irq_src);
 
 	/* Irregular case: check IC status */
@@ -219,11 +218,9 @@ static irqreturn_t sm5714_irq_thread(int irq, void *data)
 	if (irq_src & SM5714_IRQSRC_CHG) {
 		ret = sm5714_bulk_read(sm5714->charger, SM5714_CHG_REG_INT1, SM5714_NUM_IRQ_CHG_REGS, &irq_reg[CHG_INT1]);
 		if (ret) {
-			pr_err("%s:%s fail to read CHG_INT source: %d\n", MFD_DEV_NAME, __func__, ret);
-#if defined(CONFIG_ARCH_QCOM) || defined(CONFIG_ARCH_MEDIATEK)
-			__pm_relax(sm5714->irq_ws);
-#endif
-			return IRQ_NONE;
+			pr_err_ratelimited("%s:%s fail to read CHG_INT source: %d\n",
+					   MFD_DEV_NAME, __func__, ret);
+			goto err_read;
 		}
 		for (i = CHG_INT1; i <= CHG_INT5; i++) {
 			pr_debug("%s:%s CHG_INT%d = 0x%x\n", MFD_DEV_NAME, __func__, (i - 1), irq_reg[i]);
@@ -233,14 +230,12 @@ static irqreturn_t sm5714_irq_thread(int irq, void *data)
 	/* MUIC INT 1 ~ 2 */
 	if (irq_src & SM5714_IRQSRC_MUIC) {
 		ret = sm5714_bulk_read(sm5714->muic, SM5714_MUIC_REG_INT1, SM5714_NUM_IRQ_MUIC_REGS, &irq_reg[MUIC_INT1]);
-		pr_info ("%s:%s MUIC_INT1 = 0x%x, MUIC_INT2 = 0x%x\n", MFD_DEV_NAME, __func__, irq_reg[MUIC_INT1], irq_reg[MUIC_INT2]);
 		if (ret) {
-			pr_err("%s:%s fail to read MUIC_INT source: %d\n", MFD_DEV_NAME, __func__, ret);
-#if defined(CONFIG_ARCH_QCOM) || defined(CONFIG_ARCH_MEDIATEK)
-			__pm_relax(sm5714->irq_ws);
-#endif
-			return IRQ_NONE;
+			pr_err_ratelimited("%s:%s fail to read MUIC_INT source: %d\n",
+					   MFD_DEV_NAME, __func__, ret);
+			goto err_read;
 		}
+		pr_info ("%s:%s MUIC_INT1 = 0x%x, MUIC_INT2 = 0x%x\n", MFD_DEV_NAME, __func__, irq_reg[MUIC_INT1], irq_reg[MUIC_INT2]);
 		for (i = MUIC_INT1; i <= MUIC_INT2; i++) {
 			pr_debug("%s:%s MUIC_INT%d = 0x%x\n", MFD_DEV_NAME, __func__, (i + 1), irq_reg[i]);
 		}
@@ -250,13 +245,26 @@ static irqreturn_t sm5714_irq_thread(int irq, void *data)
 	if (irq_src & SM5714_IRQSRC_FG) {
 		/* FG_INT Lock */
 		sm5714->irq_masks_cur[FG_INT] |= (1 << 7);
-		sm5714_write_word(sm5714->fuelgauge, sm5714_mask_reg[FG_INT], sm5714->irq_masks_cur[FG_INT]);
+		ret = sm5714_write_word(sm5714->fuelgauge, sm5714_mask_reg[FG_INT], sm5714->irq_masks_cur[FG_INT]);
+		if (ret < 0) {
+			sm5714->irq_masks_cur[FG_INT] &= ~(1 << 7);
+			pr_err_ratelimited("%s:%s fail to lock FG_INT: %d\n",
+					   MFD_DEV_NAME, __func__, ret);
+			goto err_read;
+		}
 
-		irq_reg[FG_INT] = (u8)(sm5714_read_word(sm5714->fuelgauge, SM5714_FG_REG_INTFG) & 0x00FF);
+		ret = sm5714_read_word(sm5714->fuelgauge, SM5714_FG_REG_INTFG);
 
 		/* FG_INT Un-Lock */
 		sm5714->irq_masks_cur[FG_INT] &= ~(1 << 7);
 		sm5714_write_word(sm5714->fuelgauge, sm5714_mask_reg[FG_INT], sm5714->irq_masks_cur[FG_INT]);
+
+		if (ret < 0) {
+			pr_err_ratelimited("%s:%s fail to read FG_INT: %d\n",
+					   MFD_DEV_NAME, __func__, ret);
+			goto err_read;
+		}
+		irq_reg[FG_INT] = (u8)(ret & 0x00FF);
 
 		pr_info("%s:%s FG_INT = 0x%x\n", MFD_DEV_NAME, __func__, irq_reg[FG_INT]);
 	}
@@ -277,6 +285,15 @@ static irqreturn_t sm5714_irq_thread(int irq, void *data)
 #endif
 
 	return IRQ_HANDLED;
+
+err_read:
+#if defined(CONFIG_ARCH_QCOM) || defined(CONFIG_ARCH_MEDIATEK)
+	__pm_relax(sm5714->irq_ws);
+#endif
+	if (ret == -ESHUTDOWN)
+		msleep(20);
+
+	return IRQ_NONE;
 }
 
 int sm5714_irq_init(struct sm5714_dev *sm5714)

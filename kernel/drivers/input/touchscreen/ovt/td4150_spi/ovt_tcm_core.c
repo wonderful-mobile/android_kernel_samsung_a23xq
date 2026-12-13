@@ -1712,9 +1712,9 @@ static int ovt_tcm_config_gpio(struct ovt_tcm_hcd *tcm_hcd)
 	}
 
 	if (bdata->cs_gpio >= 0) {
-		retval = ovt_tcm_set_gpio(tcm_hcd, bdata->cs_gpio, true, 1, 0, "tcm_gpio_cs");
+		retval = ovt_tcm_set_gpio(tcm_hcd, bdata->cs_gpio, true, 1, 1, "tcm_gpio_cs");
 		if (retval < 0) {
-			input_err(true, tcm_hcd->pdev->dev.parent, "Failed to configure interrupt GPIO\n");
+			input_err(true, tcm_hcd->pdev->dev.parent, "Failed to configure CS GPIO\n");
 			goto err_set_gpio_cs;
 		}
 	}

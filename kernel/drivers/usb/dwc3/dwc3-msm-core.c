@@ -50,6 +50,7 @@
 #include <linux/soc/qcom/wcd939x-i2c.h>
 #include <linux/usb/repeater.h>
 #include <linux/vbus_notifier.h>
+#include <linux/usb/typec/manager/usb_typec_manager_notifier.h>
 
 #include "core.h"
 #include "gadget.h"
@@ -621,6 +622,8 @@ struct dwc3_msm {
 	struct notifier_block	dpdm_nb;
 	struct regulator	*dpdm_reg;
 	struct notifier_block	samsung_vbus_nb;
+	struct notifier_block	samsung_pdic_nb;
+	bool			samsung_host_active;
 
 	u64			dummy_gsi_db;
 	dma_addr_t		dummy_gsi_db_dma;
@@ -5042,6 +5045,11 @@ static int dwc3_msm_samsung_vbus_cb(struct notifier_block *nb,
 
 	dev_info(mdwc->dev, "%s: samsung vbus=%d (cur=%d)\n", __func__,
 		 enable, mdwc->vbus_active);
+	if (mdwc->samsung_host_active && enable) {
+		dev_info(mdwc->dev, "%s: ignore vbus=1 during samsung host mode\n",
+			 __func__);
+		return NOTIFY_DONE;
+	}
 	if (mdwc->vbus_active == enable)
 		return NOTIFY_DONE;
 
@@ -5260,6 +5268,45 @@ static int dwc3_msm_usb_role_switch_set_role(struct usb_role_switch *sw, enum us
 	struct dwc3_msm *mdwc = usb_role_switch_get_drvdata(sw);
 
 	return dwc3_msm_set_role(mdwc, role);
+}
+
+static int dwc3_msm_samsung_pdic_cb(struct notifier_block *nb,
+		unsigned long action, void *data)
+{
+	struct dwc3_msm *mdwc = container_of(nb, struct dwc3_msm, samsung_pdic_nb);
+	MANAGER_NOTI_TYPEDEF usb_status;
+
+	if (!mdwc || !mdwc->dwc3 || !data)
+		return NOTIFY_DONE;
+
+	usb_status = *(MANAGER_NOTI_TYPEDEF *)data;
+	if (usb_status.dest != PDIC_NOTIFY_DEV_USB ||
+	    usb_status.id != PDIC_NOTIFY_ID_USB)
+		return NOTIFY_DONE;
+
+	switch (usb_status.sub2) {
+	case USB_STATUS_NOTIFY_ATTACH_DFP:
+		if (mdwc->samsung_host_active)
+			return NOTIFY_DONE;
+		dev_info(mdwc->dev, "%s: samsung PDIC DFP attach -> USB_ROLE_HOST\n",
+			 __func__);
+		mdwc->samsung_host_active = true;
+		dwc3_msm_set_role(mdwc, USB_ROLE_HOST);
+		break;
+	case USB_STATUS_NOTIFY_DETACH:
+	case USB_STATUS_NOTIFY_ATTACH_UFP:
+		if (!mdwc->samsung_host_active)
+			return NOTIFY_DONE;
+		dev_info(mdwc->dev, "%s: samsung PDIC host detach (sub2=%u) -> USB_ROLE_NONE\n",
+			 __func__, (unsigned int)usb_status.sub2);
+		mdwc->samsung_host_active = false;
+		dwc3_msm_set_role(mdwc, USB_ROLE_NONE);
+		break;
+	default:
+		break;
+	}
+
+	return NOTIFY_OK;
 }
 
 static ssize_t orientation_show(struct device *dev,
@@ -6529,8 +6576,16 @@ static int dwc3_msm_probe(struct platform_device *pdev)
 	}
 
 	mdwc->force_disconnect = false;
+	flush_work(&mdwc->sm_work);
 	vbus_notifier_register(&mdwc->samsung_vbus_nb,
 			       dwc3_msm_samsung_vbus_cb, VBUS_NOTIFY_DEV_USB);
+	if (manager_notifier_register(&mdwc->samsung_pdic_nb,
+				      dwc3_msm_samsung_pdic_cb,
+				      MANAGER_NOTIFY_PDIC_USB) < 0) {
+		dev_err(mdwc->dev, "%s: failed to register samsung pdic notifier\n",
+			__func__);
+		mdwc->samsung_pdic_nb.notifier_call = NULL;
+	}
 	return 0;
 
 put_dwc3:
@@ -6553,6 +6608,10 @@ static int dwc3_msm_remove(struct platform_device *pdev)
 
 	if (diag_dload)
 		iounmap(diag_dload);
+	if (mdwc->samsung_pdic_nb.notifier_call) {
+		manager_notifier_unregister(&mdwc->samsung_pdic_nb);
+		mdwc->samsung_pdic_nb.notifier_call = NULL;
+	}
 	if (mdwc->samsung_vbus_nb.notifier_call) {
 		vbus_notifier_unregister(&mdwc->samsung_vbus_nb);
 		mdwc->samsung_vbus_nb.notifier_call = NULL;

@@ -17,6 +17,7 @@
 #include <linux/irq.h>
 #include <linux/interrupt.h>
 #include <linux/mutex.h>
+#include <linux/delay.h>
 #include <linux/version.h>
 #include <linux/mfd/core.h>
 #include <linux/mfd/sm/sm5714/sm5714.h>
@@ -44,6 +45,18 @@ static struct mfd_cell sm5714_devs[] = {
 #endif /* CONFIG_LEDS_SM5714 */
 };
 
+static bool sm5714_i2c_should_abort_retry(int ret, const char *func,
+					  u8 reg, int attempt, int max_retry)
+{
+	pr_info_ratelimited("%s:%s reg(0x%x), ret(%d)\n",
+			    MFD_DEV_NAME, func, reg, ret);
+	if (ret == -ESHUTDOWN)
+		return true;
+	if (attempt + 1 < max_retry)
+		usleep_range(1000, 2000);
+	return false;
+}
+
 int sm5714_read_reg(struct i2c_client *i2c, u8 reg, u8 *dest)
 {
 	struct sm5714_dev *sm5714 = i2c_get_clientdata(i2c);
@@ -58,7 +71,8 @@ int sm5714_read_reg(struct i2c_client *i2c, u8 reg, u8 *dest)
 		ret = i2c_smbus_read_byte_data(i2c, reg);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -88,7 +102,8 @@ int sm5714_bulk_read(struct i2c_client *i2c, u8 reg, int count, u8 *buf)
 		ret = i2c_smbus_read_i2c_block_data(i2c, reg, count, buf);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -117,7 +132,8 @@ int sm5714_read_word(struct i2c_client *i2c, u8 reg)
 		ret = i2c_smbus_read_word_data(i2c, reg);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -145,7 +161,8 @@ int sm5714_write_reg(struct i2c_client *i2c, u8 reg, u8 value)
 		ret = i2c_smbus_write_byte_data(i2c, reg, value);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -173,7 +190,8 @@ int sm5714_bulk_write(struct i2c_client *i2c, u8 reg, int count, u8 *buf)
 		ret = i2c_smbus_write_i2c_block_data(i2c, reg, count, buf);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -202,7 +220,8 @@ int sm5714_write_word(struct i2c_client *i2c, u8 reg, u16 value)
 		ret = i2c_smbus_write_word_data(i2c, reg, value);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	mutex_unlock(&sm5714->i2c_lock);
 	if (ret < 0) {
@@ -231,7 +250,8 @@ int sm5714_update_reg(struct i2c_client *i2c, u8 reg, u8 val, u8 mask)
 		ret = i2c_smbus_read_byte_data(i2c, reg);
 		if (ret >= 0)
 			break;
-		pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+		if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+			break;
 	}
 	if (ret >= 0) {
 		u8 old_val = ret & 0xff;
@@ -240,7 +260,8 @@ int sm5714_update_reg(struct i2c_client *i2c, u8 reg, u8 val, u8 mask)
 			ret = i2c_smbus_write_byte_data(i2c, reg, new_val);
 			if (ret >= 0)
 				break;
-			pr_info("%s:%s reg(0x%x), ret(%d)\n", MFD_DEV_NAME, __func__, reg, ret);
+			if (sm5714_i2c_should_abort_retry(ret, __func__, reg, i, retry))
+				break;
 		}
 	} else {
 #if defined(CONFIG_USB_HW_PARAM)

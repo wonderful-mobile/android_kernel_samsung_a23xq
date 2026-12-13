@@ -178,8 +178,9 @@ static int parse_dt(struct device *dev, struct ovt_tcm_board_data *bdata)
 	
 	prop = of_find_property(np, "ovt,cs-gpio", NULL);
 	if (prop && prop->length) {
-		bdata->cs_gpio = of_get_named_gpio_flags(np, "ovt,cs-gpio", 0,
-				(enum of_gpio_flags *)&bdata->cs_gpio);
+		bdata->cs_gpio = of_get_named_gpio(np, "ovt,cs-gpio", 0);
+		if (!gpio_is_valid(bdata->cs_gpio))
+			bdata->cs_gpio = -1;
 	} else {
 		bdata->cs_gpio = -1;
 	}
@@ -475,6 +476,15 @@ static inline void ovt_tcm_spi_set_delay_us(struct spi_transfer *t, unsigned int
 #endif
 }
 
+static inline void ovt_tcm_spi_set_cs(const struct ovt_tcm_board_data *bdata,
+		struct spi_device *spi, int value)
+{
+	/* Toggle ovt,cs-gpio manually when enabled by DT or when SPI core has no CS descriptor. */
+	if (bdata->cs_gpio >= 0 &&
+	    (bdata->support_cs_gpio_control || !spi_get_csgpiod(spi, 0)))
+		gpio_direction_output(bdata->cs_gpio, value);
+}
+
 static int ovt_tcm_spi_sync_read(struct spi_device *spi, struct spi_message *msg,
 		unsigned char *data, unsigned int rx_offset, unsigned int length)
 {
@@ -576,13 +586,11 @@ static int ovt_tcm_spi_rmi_read(struct ovt_tcm_hcd *tcm_hcd,
 	mode = spi->mode;
 	spi->mode = SPI_MODE_3;
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 0);
+	ovt_tcm_spi_set_cs(bdata, spi, 0);
 
 	retval = ovt_tcm_spi_sync_read(spi, msg, data, 2, length);
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 1);
+	ovt_tcm_spi_set_cs(bdata, spi, 1);
 
 	spi->mode = mode;
 
@@ -659,8 +667,7 @@ static int ovt_tcm_spi_rmi_write(struct ovt_tcm_hcd *tcm_hcd,
 	mode = spi->mode;
 	spi->mode = SPI_MODE_3;
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 0);
+	ovt_tcm_spi_set_cs(bdata, spi, 0);
 
 	retval = spi_sync(spi, msg);
 	if (retval == 0) {
@@ -670,8 +677,7 @@ static int ovt_tcm_spi_rmi_write(struct ovt_tcm_hcd *tcm_hcd,
 				"Failed to complete SPI transfer, error = %d\n", retval);
 	}
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 1);
+	ovt_tcm_spi_set_cs(bdata, spi, 1);
 
 	spi->mode = mode;
 
@@ -752,13 +758,11 @@ static int ovt_tcm_spi_read(struct ovt_tcm_hcd *tcm_hcd, unsigned char *data,
 		}
 	}
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 0);
+	ovt_tcm_spi_set_cs(bdata, spi, 0);
 
 	retval = ovt_tcm_spi_sync_read(spi, msg, data, 0, length);
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 1);
+	ovt_tcm_spi_set_cs(bdata, spi, 1);
 exit:
 	mutex_unlock(&tcm_hcd->io_ctrl_mutex);
 	kfree(msg);
@@ -840,8 +844,7 @@ static int ovt_tcm_spi_write(struct ovt_tcm_hcd *tcm_hcd, unsigned char *data,
 		}
 	}
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 0);
+	ovt_tcm_spi_set_cs(bdata, spi, 0);
 
 	retval = spi_sync(spi, msg);
 	if (retval == 0) {
@@ -851,8 +854,7 @@ static int ovt_tcm_spi_write(struct ovt_tcm_hcd *tcm_hcd, unsigned char *data,
 				"Failed to complete SPI transfer, error = %d\n", retval);
 	}
 
-	if (bdata->support_cs_gpio_control && bdata->cs_gpio >= 0)
-		gpio_set_value(bdata->cs_gpio, 1);
+	ovt_tcm_spi_set_cs(bdata, spi, 1);
 
 exit:
 	mutex_unlock(&tcm_hcd->io_ctrl_mutex);
