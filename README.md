@@ -13,7 +13,7 @@ Linux **6.1.145** kernel and out-of-tree Qualcomm/Motorola/Samsung module source
 - **Display & Touchscreen Support (`r00` – `r10` board revisions):**
   - **LXS (`lxs_ts_spi`) / ('CSO_5bf260') :** Verified and working
   - **TD4375 BOE & Tianma (`ovt_tcm`):** Verified and working.
-  - **Novatek NT36672C  (`nvt_ts_spi`):** Unsupported / Untested due to lack of a hardware tester.                                                                                                                                                                                                                               ### How to Check Your Display / Touchscreen Panel Before Flashing
+  - **Novatek NT36672C  (`nvt_ts_spi`):** Unsupported / Untested due to lack of a hardware tester.                                                                ### How to Check Your Display / Touchscreen Panel Before Flashing
 
 Run this command via **ADB** (or in **TWRP** Terminal):
 
