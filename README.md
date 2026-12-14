@@ -19,15 +19,6 @@ Run this command via **ADB** (or in **TWRP** Terminal):
 
 adb shell cat /sys/class/lcd/panel/lcd_type
 
-
-## Working Hardware & Features
-- **120Hz Display & GPU:** Qualcomm MSM DRM display driver (`display/`) & Adreno KGSL (`graphics/`) with tuned GPU idle timer
-- **Camera:** 50MP Quad Rear Camera + Front Camera + Video recording (`mmi-w1uos/camera/`, `cci_intf`, `msm-mmrm`)
-- **Hardware Video Decode/Encode:** Qualcomm Venus video driver (`mmi-w1uos/video/`)
-- **Audio:** Media playback, Speaker protection (`TAS256x`), Voice calls, Ringtones & Notifications (`techpack/audio/`)
-- **Connectivity:** 5G / VoNR (`dataipa/`, `datarmnet/`, `datarmnet-ext/`), Wi-Fi (`wlan/`), Bluetooth (`bt/`), NFC (`sec_nfc`)
-- **Biometrics & Sensors:** Fingerprint (`FPC1020`, `Goodix`, `GW3x`), `isg6320` SAR/motion, Samsung vibrator & flash LED
-
 ## Flashing Guide (via TWRP)
 
 ### Prerequisites
