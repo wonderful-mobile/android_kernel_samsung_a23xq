@@ -174,6 +174,40 @@ static ssize_t txn_id_show(struct device *dev, struct device_attribute *attr, ch
 }
 static DEVICE_ATTR_RO(txn_id);
 
+static ssize_t ssr_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct platform_device *pdev = container_of(dev, struct platform_device, dev);
+	struct qcom_adsp *adsp = (struct qcom_adsp *)platform_get_drvdata(pdev);
+
+	if (!adsp || !adsp->rproc)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%s:%d\n", adsp->rproc->name, adsp->rproc->state);
+}
+
+static ssize_t ssr_store(struct device *dev, struct device_attribute *attr,
+			 const char *buf, size_t count)
+{
+	struct platform_device *pdev = container_of(dev, struct platform_device, dev);
+	struct qcom_adsp *adsp = (struct qcom_adsp *)platform_get_drvdata(pdev);
+
+	if (!adsp || !adsp->rproc || !count)
+		return -ENODEV;
+
+	if (adsp->rproc->state == RPROC_OFFLINE)
+		return -ENODEV;
+
+	if (adsp->rproc->state == RPROC_RUNNING) {
+		adsp->rproc->recovery_disabled = false;
+		dev_info(dev, "SSR requested via sysfs on %s (count=%zu)\n",
+			 adsp->rproc->name, count);
+		rproc_report_crash(adsp->rproc, RPROC_FATAL_ERROR);
+	}
+
+	return count;
+}
+static struct device_attribute dev_attr_ssr = __ATTR(ssr, 0664, ssr_show, ssr_store);
+
 static inline bool is_mss_ssr_hyp_assign_en(struct qcom_adsp *adsp)
 {
 	return (adsp->ssr_hyp_assign_mem && !strcmp(adsp->dtb_fw_name, "modem_dtb.mdt"));
@@ -1685,6 +1719,12 @@ static int adsp_probe(struct platform_device *pdev)
 	if (ret)
 		goto remove_subdevs;
 
+	ret = device_create_file(adsp->dev, &dev_attr_ssr);
+	if (ret) {
+		device_remove_file(adsp->dev, &dev_attr_txn_id);
+		goto remove_subdevs;
+	}
+
 	snprintf(md_dev_name, ARRAY_SIZE(md_dev_name), "%s-md", pdev->dev.of_node->name);
 	adsp->minidump_dev = qcom_create_ramdump_device(md_dev_name, NULL);
 	if (!adsp->minidump_dev)
@@ -1715,6 +1755,7 @@ destroy_minidump_dev:
 	if (adsp->minidump_dev)
 		qcom_destroy_ramdump_device(adsp->minidump_dev);
 
+	device_remove_file(adsp->dev, &dev_attr_ssr);
 	device_remove_file(adsp->dev, &dev_attr_txn_id);
 remove_subdevs:
 	qcom_remove_sysmon_subdev(adsp->sysmon);
@@ -1744,6 +1785,7 @@ static int adsp_remove(struct platform_device *pdev)
 	rproc_del(adsp->rproc);
 	if (adsp->minidump_dev)
 		qcom_destroy_ramdump_device(adsp->minidump_dev);
+	device_remove_file(adsp->dev, &dev_attr_ssr);
 	device_remove_file(adsp->dev, &dev_attr_txn_id);
 	qcom_remove_glink_subdev(adsp->rproc, &adsp->glink_subdev);
 	qcom_remove_sysmon_subdev(adsp->sysmon);

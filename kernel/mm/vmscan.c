@@ -8299,3 +8299,61 @@ void check_move_unevictable_folios(struct folio_batch *fbatch)
 	}
 }
 EXPORT_SYMBOL_GPL(check_move_unevictable_folios);
+
+#ifdef CONFIG_SYSFS
+enum {
+	MEM_BOOST_NONE = 0,
+	MEM_BOOST_MID = 1,
+	MEM_BOOST_HIGH = 2,
+	MEM_BOOST_KILL = 3,
+};
+
+static int mem_boost_mode = MEM_BOOST_NONE;
+static unsigned long mem_boost_last_change;
+#define MEM_BOOST_MAX_TIME (5 * HZ)
+
+static ssize_t mem_boost_mode_show(struct kobject *kobj,
+				   struct kobj_attribute *attr, char *buf)
+{
+	if (time_after(jiffies, mem_boost_last_change + MEM_BOOST_MAX_TIME))
+		mem_boost_mode = MEM_BOOST_NONE;
+
+	return sysfs_emit(buf, "%d\n", mem_boost_mode);
+}
+
+static ssize_t mem_boost_mode_store(struct kobject *kobj,
+				    struct kobj_attribute *attr,
+				    const char *buf, size_t count)
+{
+	int mode, err;
+
+	err = kstrtoint(buf, 10, &mode);
+	if (err || mode > MEM_BOOST_KILL || mode < MEM_BOOST_NONE)
+		return -EINVAL;
+
+	mem_boost_mode = mode;
+	mem_boost_last_change = jiffies;
+	return count;
+}
+
+static struct kobj_attribute mem_boost_mode_attr =
+	__ATTR(mem_boost_mode, 0664, mem_boost_mode_show, mem_boost_mode_store);
+
+static struct attribute *vmscan_attrs[] = {
+	&mem_boost_mode_attr.attr,
+	NULL,
+};
+
+static struct attribute_group vmscan_attr_group = {
+	.attrs = vmscan_attrs,
+	.name = "vmscan",
+};
+
+static int __init init_vmscan_sysfs(void)
+{
+	if (sysfs_create_group(mm_kobj, &vmscan_attr_group))
+		pr_err("vmscan: failed to create sysfs group\n");
+	return 0;
+}
+late_initcall(init_vmscan_sysfs);
+#endif /* CONFIG_SYSFS */
