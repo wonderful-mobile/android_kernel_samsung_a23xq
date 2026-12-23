@@ -31,15 +31,15 @@ AK3_REPO="https://github.com/osm0sis/AnyKernel3"
 AK3_REF="${AK3_REF:-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1}"
 
 # Root drivers, pinned to reviewed commits. Override with e.g. KSUN_REF=legacy.
-KSUN_REPO="https://github.com/KernelSU-Next/KernelSU-Next"
+KSUN_REPO="${KSUN_REPO:-https://github.com/KernelSU-Next/KernelSU-Next}"
 KSUN_REF="${KSUN_REF:-e5f5ec998de88b9fc43c62cff8f7ae12d3f4800a}" # legacy branch
 BAKASU_REPO="https://github.com/Baka-SU/BakaSU"
-BAKASU_REF="${BAKASU_REF:-2734e0bc155759955880f5fb99be640fc5b92156}" # main, SUSFS built in
+BAKASU_REF="${BAKASU_REF:-5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac}" # v1.0.0 (UAPI 7), SUSFS built in
 SUKISU_REPO="https://github.com/SukiSU-Nova/SukiSU-Nova"
 SUKISU_REF="${SUKISU_REF:-4bec532dd447e2852aa8932afa768255350c103a}" # builtin, v3.0.0
 # SUSFS-enabled KernelSU-Next driver, used with --susfs. SukiSU and BakaSU
 # have SUSFS built in.
-KSUN_SUSFS_REPO="https://github.com/sidex15/KernelSU-Next"
+KSUN_SUSFS_REPO="${KSUN_SUSFS_REPO:-https://github.com/sidex15/KernelSU-Next}"
 KSUN_SUSFS_REF="${KSUN_SUSFS_REF:-d999a2aff11575c6e2f520129ecffb7c6058fb02}" # legacy-susfs-v2
 
 SUSFS_CONFIGS="KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_MOUNT KSU_SUSFS_SUS_KSTAT
@@ -221,13 +221,26 @@ setup_root() {
 	sukisu) url="$SUKISU_REPO" ref="$SUKISU_REF" ;;
 	bakasu) url="$BAKASU_REPO" ref="$BAKASU_REF" ;;
 	esac
-	# KernelSU-Next needs a separate SUSFS-enabled driver.
+	# KernelSU-Next needs a separate SUSFS-enabled driver unless KSUN_USE_SAME_SUSFS=1.
 	if $SUSFS; then
 		case "$ROOT" in
-		ksun) url="$KSUN_SUSFS_REPO" ref="$KSUN_SUSFS_REF" drv="ksun-susfs" ;;
+		ksun)
+			if [ "${KSUN_USE_SAME_SUSFS:-0}" != "1" ]; then
+				url="$KSUN_SUSFS_REPO" ref="$KSUN_SUSFS_REF" drv="ksun-susfs"
+			fi
+			;;
 		esac
 	fi
 	DRIVER_REF="$url@$ref"
+
+	if [ "$ROOT" = ksun ]; then
+		export KSU_VERSION_OVERRIDE="${KSU_VERSION_OVERRIDE:-33355}"
+		if $SUSFS; then
+			export KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v3.4.2-susfs}"
+		else
+			export KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v3.4.2}"
+		fi
+	fi
 
 	info "Fetching $VARIANT driver ($drv @ ${ref:0:12})"
 	fetch_repo "$url" "$ref" "$WORK/root/$drv"
@@ -329,9 +342,13 @@ package() {
 	sed -i "s|^kernel.string=.*|kernel.string=Wonderful Kernel $PROJECT_VERSION ($VARIANT) $release|" "$stage"/anykernel.sh
 
 	sha="$(git rev-parse --short HEAD 2>/dev/null || echo local)"
+	if [ -f "$OUT/wonderful_build_info.txt" ]; then
+		cp "$OUT/wonderful_build_info.txt" "$stage/build_info"
+	fi
 	name="Wonderful-$PROJECT_VERSION-$DEVICE-$VARIANT-$sha.zip"
-	rm -f "$DIST/$name"
+	rm -f "$DIST/$name" "$DIST/$name.sha256"
 	(cd "$stage" && zip -qr9 "$DIST/$name" .)
+	(cd "$DIST" && sha256sum "$name" > "$name.sha256")
 
 	cat >"$DIST/${name%.zip}.txt" <<EOF
 Wonderful Kernel $PROJECT_VERSION for $DEVICE_NAME ($DEVICE)
@@ -340,9 +357,62 @@ Kernel:   $release
 Source:   $sha
 Root:     $ROOT ${DRIVER_REF:-}
 SUSFS:    $SUSFS
-Built:    $(date -u +'%Y-%m-%d %H:%M UTC')
+Built:    ${WONDERFUL_BUILD_DATE:-$(date -u +'%Y-%m-%d %H:%M UTC')}
 EOF
 	ok "Flashable zip: dist/$name"
+}
+
+generate_build_info() {
+	local sha dev_name gh_user chan bdate url sign_key key_id sig
+	sha="$(git rev-parse --short=8 HEAD 2>/dev/null || echo local)"
+	dev_name="${WONDERFUL_DEVELOPER:-Phapoom Saksri}"
+	gh_user="${WONDERFUL_GITHUB:-blueskychan-dev}"
+	if [ "$ROOT" = sukisu ] || [ "$ROOT" = bakasu ]; then
+		chan="${WONDERFUL_CHANNEL:-experimental}"
+	else
+		chan="${WONDERFUL_CHANNEL:-beta}"
+	fi
+	bdate="$(date '+%Y-%m-%d %H:%M %z')"
+	WONDERFUL_BUILD_DATE="$bdate"
+	url="${WONDERFUL_URL:-https://github.com/wonderful-mobile/android_kernel_samsung_a23xq/releases}"
+	sign_key="${WONDERFUL_SIGNING_KEY:-$HOME/.config/wonderful/signing.key}"
+	key_id="${WONDERFUL_KEY_ID:-blueskychan-dev}"
+	sig=""
+	if [ -f "$sign_key" ]; then
+		if command -v openssl >/dev/null 2>&1; then
+			sig="$(printf 'build_date=%s\nchannel=%s\ncommit=%s\ndeveloper=%s\ndevice=%s\ngithub=%s\nvariant=%s\nversion=%s\n' \
+				"$bdate" "$chan" "$sha" "$dev_name" "$DEVICE" "$gh_user" "$VARIANT" "$PROJECT_VERSION" \
+				| openssl dgst -sha256 -sign "$sign_key" | base64 -w0)"
+		elif command -v nix-shell >/dev/null 2>&1; then
+			sig="$(printf 'build_date=%s\nchannel=%s\ncommit=%s\ndeveloper=%s\ndevice=%s\ngithub=%s\nvariant=%s\nversion=%s\n' \
+				"$bdate" "$chan" "$sha" "$dev_name" "$DEVICE" "$gh_user" "$VARIANT" "$PROJECT_VERSION" \
+				| nix-shell -p openssl --run "openssl dgst -sha256 -sign '$sign_key' | base64 -w0")"
+		fi
+	fi
+	{
+		printf 'version=%s\n' "$PROJECT_VERSION"
+		printf 'channel=%s\n' "$chan"
+		printf 'developer=%s\n' "$dev_name"
+		printf 'github=%s\n' "$gh_user"
+		printf 'build_date=%s\n' "$bdate"
+		printf 'commit=%s\n' "$sha"
+		printf 'variant=%s\n' "$VARIANT"
+		printf 'device=%s\n' "$DEVICE"
+		if [ -n "$sig" ]; then
+			printf 'key_id=%s\n' "$key_id"
+			printf 'signature=%s\n' "$sig"
+			info "Signed build_info with key_id=$key_id" >&2
+		fi
+		printf 'url=%s\n' "$url"
+	} >"$OUT/wonderful_build_info.txt"
+	{
+		echo '/* Auto-generated by build.sh — embedded in .rodata, exposed only via root prctl supercall */'
+		echo '#define WONDERFUL_BUILD_INFO_STR \'
+		while IFS= read -r line; do
+			printf '\t"%s\\n" \\\n' "$line"
+		done <"$OUT/wonderful_build_info.txt"
+		echo '	""'
+	} >"$SRC/kernel/wonderful_build_info.h"
 }
 
 # -------------------------------------------------------------------- main --
@@ -366,6 +436,7 @@ $CLEAN && { info "Cleaning out/"; rm -rf "$OUT"; }
 fetch_toolchain
 setup_root
 configure
+generate_build_info
 
 info "Building with $JOBS jobs (clang $(clang --version | head -1 | grep -o 'clang version [0-9.]*' | cut -d' ' -f3))"
 start=$SECONDS

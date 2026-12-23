@@ -22,4 +22,5 @@ drivers/kernelsu
 susfs4ksu*
 .wonderful/
 dist/
+kernel/wonderful_build_info.h
 !wonderful/patches/**/*.patch
