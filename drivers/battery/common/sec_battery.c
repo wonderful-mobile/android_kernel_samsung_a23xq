@@ -67,6 +67,59 @@ static const char *sec_voter_name[] = {
 	FOREACH_VOTER(GENERATE_STRING)
 };
 
+/* Wonderful Kernel charging controls (kept out of struct sec_battery_info for ABI safety) */
+bool wonderful_bypass_charging;
+int wonderful_charge_current_limit_ma;
+int wonderful_charge_voltage_limit_mv;
+int wonderful_charge_stop_level = 100;
+int wonderful_charge_start_level = 95;
+static bool wonderful_stop_reached;
+
+void sec_bat_wonderful_apply_charge(struct sec_battery_info *battery)
+{
+	int stop = wonderful_charge_stop_level;
+	int start = wonderful_charge_start_level;
+	int cur = wonderful_charge_current_limit_ma;
+	int mv = wonderful_charge_voltage_limit_mv;
+
+	if (!battery || !battery->chgen_vote || !battery->fcc_vote ||
+	    !battery->fv_vote || !battery->dc_fv_vote)
+		return;
+
+	if (stop < 100) {
+		int resume_at = min(start, stop - 5);
+
+		if (battery->capacity >= stop)
+			wonderful_stop_reached = true;
+		else if (battery->capacity <= resume_at)
+			wonderful_stop_reached = false;
+	} else {
+		wonderful_stop_reached = false;
+	}
+
+	if (wonderful_bypass_charging || wonderful_stop_reached)
+		sec_vote(battery->chgen_vote, VOTER_WONDERFUL, true,
+			 SEC_BAT_CHG_MODE_CHARGING_OFF);
+	else
+		sec_vote(battery->chgen_vote, VOTER_WONDERFUL, false, 0);
+
+	if (cur > 0)
+		sec_vote(battery->fcc_vote, VOTER_WONDERFUL, true, cur);
+	else
+		sec_vote(battery->fcc_vote, VOTER_WONDERFUL, false, 0);
+
+	if (mv > 0) {
+		int conv = battery->pdata->chg_float_voltage_conv ? : 1;
+		int scaled = mv * conv;
+
+		sec_vote(battery->fv_vote, VOTER_WONDERFUL, true, scaled);
+		sec_vote(battery->dc_fv_vote, VOTER_WONDERFUL, true, scaled);
+	} else {
+		sec_vote(battery->fv_vote, VOTER_WONDERFUL, false, 0);
+		sec_vote(battery->dc_fv_vote, VOTER_WONDERFUL, false, 0);
+	}
+}
+
 static enum power_supply_property sec_battery_props[] = {
 	POWER_SUPPLY_PROP_STATUS,
 	POWER_SUPPLY_PROP_CHARGE_TYPE,
@@ -4593,6 +4646,7 @@ static void sec_bat_monitor_work(struct work_struct *work)
 
 		/* store mode & fac bin */
 		sec_bat_check_store_mode(battery);
+		sec_bat_wonderful_apply_charge(battery);
 		power_supply_changed(battery->psy_bat);
 	}
 

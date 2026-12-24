@@ -338,6 +338,11 @@ enum sec_bat_attrs {
 #endif
 	ADC_RSENSE, /* for tuning adc_rsense of bat_thm only now */
 	SUPPORT_FUNCTIONS,
+	BYPASS_CHARGING,
+	CHARGE_CURRENT_LIMIT_MA,
+	CHARGE_VOLTAGE_LIMIT_MV,
+	CHARGE_STOP_LEVEL,
+	CHARGE_START_LEVEL,
 };
 
 enum sec_pogo_attrs {

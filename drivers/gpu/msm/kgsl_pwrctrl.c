@@ -1103,6 +1103,33 @@ static DEVICE_ATTR_RW(min_clock_mhz);
 static DEVICE_ATTR_RW(max_clock_mhz);
 static DEVICE_ATTR_RO(clock_mhz);
 static DEVICE_ATTR_RO(freq_table_mhz);
+#ifdef CONFIG_DEVFREQ_GOV_QCOM_ADRENO_TZ
+extern unsigned int kgsl_adrenoboost;
+
+static ssize_t adrenoboost_show(struct device *dev,
+				struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", kgsl_adrenoboost);
+}
+
+static ssize_t adrenoboost_store(struct device *dev,
+				 struct device_attribute *attr,
+				 const char *buf, size_t count)
+{
+	unsigned int val;
+	int ret;
+
+	ret = kstrtou32(buf, 0, &val);
+	if (ret)
+		return ret;
+
+	kgsl_adrenoboost = clamp_t(u32, val, 0, 3);
+	return count;
+}
+
+static DEVICE_ATTR_RW(adrenoboost);
+#endif
+
 static DEVICE_ATTR_RW(pwrscale);
 
 static const struct attribute *pwrctrl_attr_list[] = {
@@ -1133,6 +1160,9 @@ static const struct attribute *pwrctrl_attr_list[] = {
 	&dev_attr_freq_table_mhz.attr,
 	&dev_attr_temp.attr,
 	&dev_attr_pwrscale.attr,
+#ifdef CONFIG_DEVFREQ_GOV_QCOM_ADRENO_TZ
+	&dev_attr_adrenoboost.attr,
+#endif
 	NULL,
 };
 

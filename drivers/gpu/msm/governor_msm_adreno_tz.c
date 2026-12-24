@@ -58,6 +58,10 @@ static u64 suspend_time;
 static u64 suspend_start;
 static unsigned long acc_total, acc_relative_busy;
 
+/* AdrenoBoost: 0 = off (stock), 1 = low, 2 = medium, 3 = high */
+unsigned int kgsl_adrenoboost __read_mostly;
+static unsigned long adrenoboost_hyst;
+
 static struct msm_adreno_extended_profile *partner_gpu_profile;
 static void do_partner_start_event(struct work_struct *work);
 static void do_partner_stop_event(struct work_struct *work);
@@ -157,15 +161,41 @@ static ssize_t mod_percent_show(struct device *dev,
 	return scnprintf(buf, PAGE_SIZE, "%u\n", priv->mod_percent);
 }
 
+static ssize_t adrenoboost_show(struct device *dev,
+			struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", kgsl_adrenoboost);
+}
+
+static ssize_t adrenoboost_store(struct device *dev,
+			struct device_attribute *attr,
+			const char *buf, size_t count)
+{
+	unsigned int val;
+	int ret;
+
+	ret = kstrtou32(buf, 0, &val);
+	if (ret)
+		return ret;
+
+	kgsl_adrenoboost = clamp_t(u32, val, 0, 3);
+	if (!kgsl_adrenoboost)
+		adrenoboost_hyst = 0;
+
+	return count;
+}
+
 static DEVICE_ATTR_RO(gpu_load);
 
 static DEVICE_ATTR_RO(suspend_time);
 static DEVICE_ATTR_RW(mod_percent);
+static DEVICE_ATTR_RW(adrenoboost);
 
 static const struct device_attribute *adreno_tz_attr_list[] = {
 		&dev_attr_gpu_load,
 		&dev_attr_suspend_time,
 		&dev_attr_mod_percent,
+		&dev_attr_adrenoboost,
 		NULL
 };
 
@@ -371,6 +401,21 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	/* Update gpu busy time as per mod_percent */
 	busy_time = stats->busy_time * priv->mod_percent;
 	do_div(busy_time, 100);
+
+	/* Apply optional AdrenoBoost scaling (0 = off / stock) */
+	if (kgsl_adrenoboost && stats->total_time) {
+		unsigned int boost = kgsl_adrenoboost;
+		u64 pct = busy_time * 100;
+
+		do_div(pct, stats->total_time);
+		if (pct >= (40 - boost * 8))
+			adrenoboost_hyst = min(adrenoboost_hyst + 1, 6UL);
+		else if (adrenoboost_hyst)
+			adrenoboost_hyst--;
+
+		if (adrenoboost_hyst)
+			busy_time += (busy_time * boost * adrenoboost_hyst) >> 4;
+	}
 
 	/* busy_time should not go over total_time */
 	stats->busy_time = min_t(u64, busy_time, stats->total_time);
