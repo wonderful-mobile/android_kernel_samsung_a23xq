@@ -23,7 +23,7 @@ SUKISU_REF="${SUKISU_REF:-c60f21b9e00e35e898f8d21e0612465b76b9beec}" # v3.0.0
 BAKASU_REPO="https://github.com/Baka-SU/BakaSU"
 BAKASU_REF="${BAKASU_REF:-5a0e8dd6cbfe62690d8060a3c3e98d35fe686eac}" # v1.0.0 (UAPI 7)
 AK3_REPO="https://github.com/osm0sis/AnyKernel3"
-AK3_REF="${AK3_REF:-c58e62436522ed39c9b4d3bc416127beea4bf7e1}"
+AK3_REF="${AK3_REF:-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1}"
 
 TOOLCHAIN_DIR="${TOOLCHAIN_DIR:-$HOME/.cache/wonderful/toolchains/clang-r522817}"
 ROOT="ksun"
