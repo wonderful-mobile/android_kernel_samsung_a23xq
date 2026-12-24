@@ -317,6 +317,11 @@ static struct device_attribute sec_battery_attrs[] = {
 #endif
 	SEC_BATTERY_ATTR(adc_rsense), /* for tuning adc_rsense of bat_thm only now */
 	SEC_BATTERY_ATTR(support_functions),
+	SEC_BATTERY_ATTR(bypass_charging),
+	SEC_BATTERY_ATTR(charge_current_limit_ma),
+	SEC_BATTERY_ATTR(charge_voltage_limit_mv),
+	SEC_BATTERY_ATTR(charge_stop_level),
+	SEC_BATTERY_ATTR(charge_start_level),
 };
 
 static struct device_attribute sec_pogo_attrs[] = {
@@ -2212,6 +2217,26 @@ ssize_t sec_bat_show_attrs(struct device *dev,
 			pr_info("%s: SUPPORT_FUNCTIONS = %s\n", __func__, temp_buf);
 			i += scnprintf(buf + i, PAGE_SIZE - i, "%s\n", temp_buf);
 		}
+		break;
+	case BYPASS_CHARGING:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			wonderful_bypass_charging ? 1 : 0);
+		break;
+	case CHARGE_CURRENT_LIMIT_MA:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			wonderful_charge_current_limit_ma);
+		break;
+	case CHARGE_VOLTAGE_LIMIT_MV:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			wonderful_charge_voltage_limit_mv);
+		break;
+	case CHARGE_STOP_LEVEL:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			wonderful_charge_stop_level);
+		break;
+	case CHARGE_START_LEVEL:
+		i += scnprintf(buf + i, PAGE_SIZE - i, "%d\n",
+			wonderful_charge_start_level);
 		break;
 	default:
 		i = -EINVAL;
@@ -4535,6 +4560,60 @@ ssize_t sec_bat_store_attrs(
 			pr_info("@adc_rsense %s: (%d)\n", __func__, x);
 			battery->pdata->bat_thm_info.adc_rsense = x;
 		}
+		ret = count;
+		break;
+	case BYPASS_CHARGING:
+	{
+		bool enable;
+
+		if (kstrtobool(buf, &enable))
+			return -EINVAL;
+		wonderful_bypass_charging = enable;
+		sec_bat_wonderful_apply_charge(battery);
+		power_supply_changed(battery->psy_bat);
+		ret = count;
+		break;
+	}
+	case CHARGE_CURRENT_LIMIT_MA:
+		if (kstrtoint(buf, 0, &x))
+			return -EINVAL;
+		if (x != 0 && (x < 500 || x > 9000))
+			return -EINVAL;
+		wonderful_charge_current_limit_ma = x;
+		sec_bat_wonderful_apply_charge(battery);
+		power_supply_changed(battery->psy_bat);
+		ret = count;
+		break;
+	case CHARGE_VOLTAGE_LIMIT_MV:
+		if (kstrtoint(buf, 0, &x))
+			return -EINVAL;
+		if (x != 0 && (x < 3900 || x > 4400))
+			return -EINVAL;
+		wonderful_charge_voltage_limit_mv = x;
+		sec_bat_wonderful_apply_charge(battery);
+		power_supply_changed(battery->psy_bat);
+		ret = count;
+		break;
+	case CHARGE_STOP_LEVEL:
+		if (kstrtoint(buf, 0, &x))
+			return -EINVAL;
+		if (x < 50 || x > 100)
+			return -EINVAL;
+		wonderful_charge_stop_level = x;
+		if (wonderful_charge_start_level > x - 5 && x >= 50)
+			wonderful_charge_start_level = x - 5;
+		sec_bat_wonderful_apply_charge(battery);
+		power_supply_changed(battery->psy_bat);
+		ret = count;
+		break;
+	case CHARGE_START_LEVEL:
+		if (kstrtoint(buf, 0, &x))
+			return -EINVAL;
+		if (x < 45 || x > 95)
+			return -EINVAL;
+		wonderful_charge_start_level = x;
+		sec_bat_wonderful_apply_charge(battery);
+		power_supply_changed(battery->psy_bat);
 		ret = count;
 		break;
 	default:

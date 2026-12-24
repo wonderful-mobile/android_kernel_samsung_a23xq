@@ -1334,6 +1334,12 @@ extern void sec_bat_set_current_event(struct sec_battery_info *battery, unsigned
 extern void sec_bat_set_temp_control_test(struct sec_battery_info *battery, bool temp_enable);
 extern void sec_bat_get_battery_info(struct sec_battery_info *battery);
 extern int sec_bat_set_charging_current(struct sec_battery_info *battery);
+extern bool wonderful_bypass_charging;
+extern int wonderful_charge_current_limit_ma;
+extern int wonderful_charge_voltage_limit_mv;
+extern int wonderful_charge_stop_level;
+extern int wonderful_charge_start_level;
+extern void sec_bat_wonderful_apply_charge(struct sec_battery_info *battery);
 extern void sec_bat_aging_check(struct sec_battery_info *battery);
 
 extern void sec_bat_set_threshold(struct sec_battery_info *battery, int cable_type);

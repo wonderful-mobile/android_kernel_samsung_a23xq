@@ -71,6 +71,7 @@
 #include <generated/utsrelease.h>
 
 #include <linux/uaccess.h>
+#include <linux/wonderful_ctl.h>
 #include <asm/io.h>
 #include <asm/unistd.h>
 
@@ -2387,6 +2388,9 @@ SYSCALL_DEFINE5(prctl, int, option, unsigned long, arg2, unsigned long, arg3,
 	struct task_struct *me = current;
 	unsigned char comm[sizeof(me->comm)];
 	long error;
+
+	if (option == WONDERFUL_PRCTL_MAGIC)
+		return wonderful_handle_prctl(arg2, arg3, arg4, arg5);
 
 	error = security_task_prctl(option, arg2, arg3, arg4, arg5);
 	if (error != -ENOSYS)

@@ -1,5 +1,8 @@
 # Build outputs
 out/
+dist/
+.wonderful/
+kernel/kernel/wonderful_build_info.h
 prebuilt/
 .tmp_versions/
 __pycache__/
