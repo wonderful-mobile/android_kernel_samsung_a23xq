@@ -1106,30 +1106,13 @@ static DEVICE_ATTR_RW(min_clock_mhz);
 static DEVICE_ATTR_RW(max_clock_mhz);
 static DEVICE_ATTR_RO(clock_mhz);
 static DEVICE_ATTR_RO(freq_table_mhz);
-unsigned int kgsl_adrenoboost __read_mostly;
-
-static ssize_t adrenoboost_show(struct device *dev,
-				struct device_attribute *attr, char *buf)
+bool kgsl_boost_limited(struct device *dev)
 {
-	return scnprintf(buf, PAGE_SIZE, "%u\n", kgsl_adrenoboost);
+	struct kgsl_device *device = dev_get_drvdata(dev);
+
+	/* Power level zero is the fastest. Never fight a cooling cap. */
+	return !device || READ_ONCE(device->pwrctrl.thermal_pwrlevel) != 0;
 }
-
-static ssize_t adrenoboost_store(struct device *dev,
-				 struct device_attribute *attr,
-				 const char *buf, size_t count)
-{
-	unsigned int val;
-	int ret;
-
-	ret = kstrtou32(buf, 0, &val);
-	if (ret)
-		return ret;
-
-	kgsl_adrenoboost = clamp_t(u32, val, 0, 3);
-	return count;
-}
-
-static DEVICE_ATTR_RW(adrenoboost);
 static DEVICE_ATTR_RW(pwrscale);
 
 static const struct attribute *pwrctrl_attr_list[] = {
@@ -1159,7 +1142,7 @@ static const struct attribute *pwrctrl_attr_list[] = {
 	&dev_attr_freq_table_mhz.attr,
 	&dev_attr_temp.attr,
 	&dev_attr_pwrscale.attr,
-	&dev_attr_adrenoboost.attr,
+	&kgsl_adrenoboost_attr.attr,
 	NULL,
 };
 

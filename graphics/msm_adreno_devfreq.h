@@ -17,6 +17,9 @@
 
 struct device;
 
+extern struct device_attribute kgsl_adrenoboost_attr;
+bool kgsl_boost_limited(struct device *dev);
+
 /* same as KGSL_MAX_PWRLEVELS */
 #define MSM_ADRENO_MAX_PWRLEVELS 32
 
