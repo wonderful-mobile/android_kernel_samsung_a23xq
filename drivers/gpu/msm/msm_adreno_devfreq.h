@@ -19,6 +19,9 @@
 
 struct device;
 
+extern struct device_attribute kgsl_adrenoboost_attr;
+bool kgsl_boost_limited(struct device *dev);
+
 int kgsl_devfreq_add_notifier(struct device *device,
 	struct notifier_block *block);
 

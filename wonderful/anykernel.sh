@@ -31,6 +31,13 @@ PATCH_VBMETA_FLAG=auto;
 # import functions/variables and setup patching - see for reference (DO NOT REMOVE)
 . tools/ak3-core.sh;
 
+# Both vendor tracks report a23xq. Reject the known incompatible live
+# 6.1 stack before modifying boot. Recovery may run its own kernel.
+case "$(uname -r)" in
+  6.1.*-android14-*-a23xq*)
+    abort "This 5.4 ZIP cannot be used on the A23 6.1 vendor stack.";;
+esac
+
 ui_print " " "Wonderful Kernel is made for stock One UI, GSIs and One UI ports."
 ui_print "Do not use it on device-specific AOSP ROMs such as LineageOS:" "they will not boot." " ";
 

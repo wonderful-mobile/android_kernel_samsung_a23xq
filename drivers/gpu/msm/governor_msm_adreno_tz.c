@@ -58,9 +58,60 @@ static u64 suspend_time;
 static u64 suspend_start;
 static unsigned long acc_total, acc_relative_busy;
 
-/* AdrenoBoost: 0 = off (stock), 1 = low, 2 = medium, 3 = high */
-unsigned int kgsl_adrenoboost __read_mostly;
-static unsigned long adrenoboost_hyst;
+/* Both KGSL and devfreq expose the same control for this GPU. */
+#define BOOST_ADAPTIVE 4
+static DEFINE_SPINLOCK(boost_lock);
+static unsigned int boost_mode __read_mostly;
+static unsigned int boost_history;
+
+static void reset_boost_history(void)
+{
+	spin_lock(&boost_lock);
+	boost_history = 0;
+	spin_unlock(&boost_lock);
+}
+
+static u64 boost_busy_time(struct device *dev, u64 busy, unsigned long total)
+{
+	unsigned int gain, threshold, mode;
+	u64 pct;
+
+	if (!READ_ONCE(boost_mode) || !total)
+		return busy;
+
+	spin_lock(&boost_lock);
+	mode = boost_mode;
+	if (!mode || kgsl_boost_limited(dev)) {
+		boost_history = 0;
+		goto out;
+	}
+
+	pct = div64_u64(min_t(u64, busy, total) * 100, total);
+	if (mode == BOOST_ADAPTIVE) {
+		/* Ignore light work. Bias sustained mid-load samples, then
+		 * taper near saturation where extra weighting cannot help.
+		 */
+		if (pct < 25 || pct >= 90) {
+			boost_history = 0;
+			goto out;
+		}
+		threshold = 40;
+		gain = pct >= 70 ? 1 : 2;
+	} else {
+		threshold = 40 - mode * 8;
+		gain = mode;
+	}
+
+	if (pct >= threshold)
+		boost_history = min(boost_history + 1, 6U);
+	else if (boost_history)
+		boost_history--;
+
+	busy += (busy * gain * boost_history) >> 4;
+out:
+	spin_unlock(&boost_lock);
+	return busy;
+}
 
 static struct msm_adreno_extended_profile *partner_gpu_profile;
 static void do_partner_start_event(struct work_struct *work);
@@ -162,40 +213,50 @@ static ssize_t mod_percent_show(struct device *dev,
 }
 
 static ssize_t adrenoboost_show(struct device *dev,
-			struct device_attribute *attr, char *buf)
+		struct device_attribute *attr, char *buf)
 {
-	return scnprintf(buf, PAGE_SIZE, "%u\n", kgsl_adrenoboost);
+	return scnprintf(buf, PAGE_SIZE, "%u\n", READ_ONCE(boost_mode));
 }
 
 static ssize_t adrenoboost_store(struct device *dev,
-			struct device_attribute *attr,
-			const char *buf, size_t count)
+		struct device_attribute *attr, const char *buf, size_t count)
 {
-	unsigned int val;
-	int ret;
+	unsigned int mode;
+	int ret = kstrtouint(buf, 0, &mode);
 
-	ret = kstrtou32(buf, 0, &val);
 	if (ret)
 		return ret;
+	if (mode > BOOST_ADAPTIVE)
+		return -EINVAL;
 
-	kgsl_adrenoboost = clamp_t(u32, val, 0, 3);
-	if (!kgsl_adrenoboost)
-		adrenoboost_hyst = 0;
-
+	spin_lock(&boost_lock);
+	if (mode != boost_mode) {
+		WRITE_ONCE(boost_mode, mode);
+		boost_history = 0;
+	}
+	spin_unlock(&boost_lock);
 	return count;
 }
 
+static ssize_t adrenoboost_max_show(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%u\n", BOOST_ADAPTIVE);
+}
+
+struct device_attribute kgsl_adrenoboost_attr = __ATTR_RW(adrenoboost);
+static DEVICE_ATTR_RO(adrenoboost_max);
 static DEVICE_ATTR_RO(gpu_load);
 
 static DEVICE_ATTR_RO(suspend_time);
 static DEVICE_ATTR_RW(mod_percent);
-static DEVICE_ATTR_RW(adrenoboost);
 
 static const struct device_attribute *adreno_tz_attr_list[] = {
 		&dev_attr_gpu_load,
 		&dev_attr_suspend_time,
 		&dev_attr_mod_percent,
-		&dev_attr_adrenoboost,
+		&kgsl_adrenoboost_attr,
+		&dev_attr_adrenoboost_max,
 		NULL
 };
 
@@ -402,20 +463,8 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 	busy_time = stats->busy_time * priv->mod_percent;
 	do_div(busy_time, 100);
 
-	/* Apply optional AdrenoBoost scaling (0 = off / stock) */
-	if (kgsl_adrenoboost && stats->total_time) {
-		unsigned int boost = kgsl_adrenoboost;
-		u64 pct = busy_time * 100;
-
-		do_div(pct, stats->total_time);
-		if (pct >= (40 - boost * 8))
-			adrenoboost_hyst = min(adrenoboost_hyst + 1, 6UL);
-		else if (adrenoboost_hyst)
-			adrenoboost_hyst--;
-
-		if (adrenoboost_hyst)
-			busy_time += (busy_time * boost * adrenoboost_hyst) >> 4;
-	}
+	busy_time = boost_busy_time(devfreq->dev.parent, busy_time,
+			stats->total_time);
 
 	/* busy_time should not go over total_time */
 	stats->busy_time = min_t(u64, busy_time, stats->total_time);
@@ -563,6 +612,7 @@ static int tz_stop(struct devfreq *devfreq)
 
 	kgsl_devfreq_del_notifier(devfreq->dev.parent, &priv->nb);
 
+	reset_boost_history();
 	for (i = 0; adreno_tz_attr_list[i] != NULL; i++)
 		device_remove_file(&devfreq->dev, adreno_tz_attr_list[i]);
 
@@ -579,6 +629,7 @@ static int tz_suspend(struct devfreq *devfreq)
 	struct devfreq_msm_adreno_tz_data *priv = devfreq->data;
 	unsigned int scm_data[2] = {0, 0};
 
+	reset_boost_history();
 	__secure_tz_reset_entry2(scm_data, sizeof(scm_data), priv->is_64);
 
 	priv->bin.total_time = 0;

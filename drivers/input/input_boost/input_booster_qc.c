@@ -2,6 +2,7 @@
 #include <linux/device.h>
 #include <linux/syscalls.h>
 #include <linux/interconnect.h>
+#include <linux/moduleparam.h>
 
 int current_hmp_boost;
 struct pm_qos_request lpm_bias_pm_qos_request;
@@ -13,9 +14,20 @@ int register_ddr;
 #define MHZ_TO_BPS(mhz, w) ((uint64_t)mhz * 1000 * 1000 * w)
 #define MHZ_TO_KBPS(mhz, w) ((uint64_t)mhz * 1000 * w)
 
+#if defined(CONFIG_ARCH_BLAIR) && !defined(CONFIG_ARCH_LAHAINA)
+#include <dt-bindings/interconnect/qcom,holi.h>
+#define MASTER_APPSS_PROC MASTER_AMPSS_M0
+#define SLAVE_EBI1 SLAVE_EBI
+
+/* Opt in only. Samsung releases the vote at the end of the touch tail. */
+static bool touch_ddr_boost;
+module_param(touch_ddr_boost, bool, 0644);
+MODULE_PARM_DESC(touch_ddr_boost, "Vote for A23 touch bandwidth on the next touch");
+#else
 //Refer to "include/dt-bindings/interconnect/qcom,lahaina.h"
 #define MASTER_APPSS_PROC				2
 #define SLAVE_EBI1				512
+#endif
 
 void set_hmp(int level);
 
@@ -52,6 +64,16 @@ int ab_ib_bus_vectors[NUM_BUS_TABLE][2] = {
 	{0, 2133},	/* 11 */
 	{0, 2736},	/* 12 */
 	{0, 3196}	/* 13 */
+};
+#elif defined(CONFIG_ARCH_BLAIR)
+/* A23 touch head and tail both request 1017 MHz. Use one 4-byte
+ * channel for the peak hint and leave average bandwidth at zero.
+ */
+#define NUM_BUS_TABLE 2
+#define BUS_W 4
+int ab_ib_bus_vectors[NUM_BUS_TABLE][2] = {
+	{0, 0},
+	{0, 1017},
 };
 #else
 #define NUM_BUS_TABLE 1
@@ -123,6 +145,10 @@ void ib_set_booster(long *qos_values)
 			pr_booster("%s :: cpufreq value : %ld", __func__, value);
 			break;
 		case DDRFREQ:
+#if defined(CONFIG_ARCH_BLAIR) && !defined(CONFIG_ARCH_LAHAINA)
+			if (!READ_ONCE(touch_ddr_boost))
+				break;
+#endif
 			ddr_idx = trans_freq_to_idx(value);
 			pr_booster("%s :: bus value : %ld, %u", __func__, value, touch_bus_vectors_bps[ddr_idx].ib);
 			if (register_ddr)
@@ -226,8 +252,8 @@ int input_booster_init_vendor(void)
 
 	if (!register_ddr) {
 		path_touch_bw = icc_get(dev, MASTER_APPSS_PROC, SLAVE_EBI1);
-		if (IS_ERR(path_touch_bw)) {
-			bus_ret = PTR_ERR(path_touch_bw);
+		if (IS_ERR_OR_NULL(path_touch_bw)) {
+			bus_ret = path_touch_bw ? PTR_ERR(path_touch_bw) : -ENODEV;
 			if (bus_ret != -EPROBE_DEFER)
 				pr_err("Failed to get path from input bus booster. ret=%d\n", bus_ret);
 		} else {
