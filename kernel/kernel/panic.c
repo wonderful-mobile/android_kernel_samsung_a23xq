@@ -393,7 +393,6 @@ void panic(const char *fmt, ...)
 	 */
 	debug_locks_off();
 	console_flush_on_panic(CONSOLE_FLUSH_PENDING);
-	reboot_diag_freeze("panic");
 
 	panic_print_sys_info(true);
 

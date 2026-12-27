@@ -127,7 +127,6 @@ void machine_power_off(void)
  */
 void machine_restart(char *cmd)
 {
-	reboot_diag_freeze("machine_restart");
 	/* Disable interrupts first */
 	local_irq_disable();
 	smp_send_stop();

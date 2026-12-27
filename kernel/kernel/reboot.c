@@ -711,54 +711,6 @@ DEFINE_MUTEX(system_transition_mutex);
  *
  * reboot doesn't sync: do that yourself before calling this.
  */
-static bool is_crypto_or_keystore_task(const struct task_struct *p)
-{
-	return strstr(p->comm, "keystore2") ||
-	       strstr(p->comm, "keymaster") ||
-	       strstr(p->comm, "fkeymaster") ||
-	       strstr(p->comm, "vdc") ||
-	       strstr(p->comm, "vold") ||
-	       !strncmp(p->comm, "android.hardwar", 15) ||
-	       !strncmp(p->comm, "vendor.samsung.", 15);
-}
-
-static void dump_crypto_or_keystore_tasks(void)
-{
-	struct task_struct *g, *t;
-
-	pr_emerg("DUMPING KEYSTORE/KEYMASTER/VDC/VOLD TASKS BEFORE REBOOT:\n");
-	rcu_read_lock();
-	for_each_process(g) {
-		if (!is_crypto_or_keystore_task(g))
-			continue;
-		pr_emerg("  stuck-check process pid=%d comm=%s state=0x%x\n",
-			 g->pid, g->comm, READ_ONCE(g->__state));
-		for_each_thread(g, t) {
-			pr_emerg("    thread tid=%d comm=%s state=0x%x\n",
-				 t->pid, t->comm, READ_ONCE(t->__state));
-			sched_show_task(t);
-		}
-	}
-	rcu_read_unlock();
-}
-
-static atomic_t reboot_diag_done = ATOMIC_INIT(0);
-
-void reboot_diag_freeze(const char *caller)
-{
-	if (atomic_cmpxchg(&reboot_diag_done, 0, 1) != 0)
-		return;
-
-	pr_emerg("!!! MACHINE_RESTART FREEZE (8s) (%s): pid=%d comm=%s !!!\n",
-		 caller, current->pid, current->comm);
-	dump_crypto_or_keystore_tasks();
-	pr_emerg("!!! LAST DMESG ABOVE - HOLDING 8 SECONDS !!!\n");
-	if (!in_atomic() && !irqs_disabled())
-		msleep(8000);
-	else
-		mdelay(8000);
-}
-
 SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
 		void __user *, arg)
 {

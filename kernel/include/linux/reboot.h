@@ -180,7 +180,6 @@ void hw_protection_shutdown(const char *reason, int ms_until_forced);
  * Emergency restart, callable from an interrupt handler.
  */
 
-extern void reboot_diag_freeze(const char *caller);
 extern void emergency_restart(void);
 #include <asm/emergency-restart.h>
 
