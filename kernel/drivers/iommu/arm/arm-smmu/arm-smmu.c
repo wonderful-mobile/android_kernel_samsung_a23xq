@@ -85,6 +85,7 @@ MODULE_PARM_DESC(disable_bypass,
 }
 
 static bool using_legacy_binding, using_generic_binding;
+static bool blair_defer_match __ro_after_init;
 
 struct arm_smmu_option_prop {
 	u32 opt;
@@ -1809,6 +1810,40 @@ static bool dev_defer_smr_configuration(struct device *dev)
 	return of_property_read_bool(np, "qcom,iommu-defer-smr-config");
 }
 
+/*
+ * Blair firmware rejects both FAULT encodings tried during early boot.
+ * Only defer the initial match on an unused, non-EXID v500 slot. Leave
+ * firmware handoffs, custom writers and explicit SID switching alone.
+ */
+static bool blair_initial_match(struct arm_smmu_device *smmu, int idx)
+{
+	return blair_defer_match && disable_bypass &&
+		(smmu->options & ARM_SMMU_OPT_SKIP_INIT) &&
+		!(smmu->features & ARM_SMMU_FEAT_EXIDS) &&
+		!(smmu->impl && smmu->impl->write_s2cr) &&
+		smmu->smrs && smmu->smrs[idx].valid &&
+		!smmu->s2crs[idx].pinned &&
+		smmu->s2crs[idx].type == S2CR_TYPE_FAULT &&
+		of_device_is_compatible(smmu->dev->of_node, "qcom,qsmmu-v500");
+}
+
+static bool blair_can_defer_match(struct arm_smmu_device *smmu, int idx)
+{
+	u32 ctrl;
+
+	if (!blair_initial_match(smmu, idx))
+		return false;
+
+	/* Unmatched streams must already fault in hardware. */
+	ctrl = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_sCR0);
+	if (!(ctrl & ARM_SMMU_sCR0_USFCFG) ||
+	    (ctrl & (ARM_SMMU_sCR0_CLIENTPD | ARM_SMMU_sCR0_EXIDENABLE)))
+		return false;
+
+	return !(arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(idx)) &
+		 ARM_SMMU_SMR_VALID);
+}
+
 static int arm_smmu_master_alloc_smes(struct device *dev)
 {
 	struct iommu_fwspec *fwspec = dev_iommu_fwspec_get(dev);
@@ -1846,11 +1881,24 @@ static int arm_smmu_master_alloc_smes(struct device *dev)
 		smmu->s2crs[idx].count++;
 		cfg->smendx[i] = (s16)idx;
 	}
-	mutex_unlock(&smmu->stream_map_mutex);
 
-	/* It worked! Now, poke the actual hardware */
-	for_each_cfg_sme(cfg, fwspec, i, idx)
+	if (!blair_defer_match) {
+		mutex_unlock(&smmu->stream_map_mutex);
+		for_each_cfg_sme(cfg, fwspec, i, idx)
+			arm_smmu_write_sme(smmu, idx);
+		return 0;
+	}
+
+	/* Serialize the slot check with attach, free and SID switches. */
+	for_each_cfg_sme(cfg, fwspec, i, idx) {
+		if (blair_can_defer_match(smmu, idx)) {
+			dev_info_once(smmu->dev, "Blair: deferring match for %s, slot %d, SID %#x\n",
+				      dev_name(dev), idx, smrs[idx].id);
+			continue;
+		}
 		arm_smmu_write_sme(smmu, idx);
+	}
+	mutex_unlock(&smmu->stream_map_mutex);
 
 	return 0;
 
@@ -1895,13 +1943,23 @@ static int arm_smmu_domain_add_master(struct arm_smmu_domain *smmu_domain,
 
 	mutex_lock(&smmu->stream_map_mutex);
 	for_each_cfg_sme(cfg, fwspec, i, idx) {
+		bool publish_match;
+
 		if (type == s2cr[idx].type && cbndx == s2cr[idx].cbndx)
 			continue;
 
+		publish_match = blair_initial_match(smmu, idx) &&
+			!(arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(idx)) &
+			  ARM_SMMU_SMR_VALID);
 		s2cr[idx].type = type;
 		s2cr[idx].privcfg = S2CR_PRIVCFG_DEFAULT;
 		s2cr[idx].cbndx = cbndx;
 		arm_smmu_write_s2cr(smmu, idx);
+		if (publish_match) {
+			/* Install the domain before making its stream visible. */
+			wmb();
+			arm_smmu_write_smr(smmu, idx);
+		}
 	}
 	mutex_unlock(&smmu->stream_map_mutex);
 
@@ -3927,6 +3985,7 @@ static int __init arm_smmu_init(void)
 	ktime_t cur;
 
 	cur = ktime_get();
+	blair_defer_match = of_machine_is_compatible("qcom,blair");
 	ret = platform_driver_register(&qsmmuv500_tbu_driver);
 	if (ret)
 		return ret;

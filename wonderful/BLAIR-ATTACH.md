@@ -1,0 +1,27 @@
+# A23 5G delayed stream match experiment
+
+**Offline only. Bootability unknown.** Keep this branch separate from release builds.
+The Samsung 5.4 driver waits until domain attachment to program a new
+stream match. The 6.1 driver issues a FAULT entry at allocation. On the
+SM-A236E, firmware reported invalid S2CR values for both 0x20300 and
+0x20000. RWC 475 still ended in a fatal SMMU reset. Neither the failing
+stream nor the stage that issued those writes is known.
+
+This branch retains the original entry encoding. For Blair v500 slots
+using skip-init it checks the actual SMR and controller configuration
+while holding the stream map lock. If the slot is empty and unmatched
+streams already fault, an eligible initial request leaves the slot empty.
+On attachment it programs the requested domain and orders that write
+before enabling the match. Handoffs, extended IDs and custom writers
+are excluded. Reset and release paths are unchanged.
+
+Run `python3 wonderful/test-blair.py` with a C compiler to exercise the
+guard, register write order and repeated attachments using mock registers.
+This cannot model firmware, asynchronous DMA or real hardware timing.
+The controller may lack the required settings at allocation time, in
+which case the driver retains the original write. In particular the
+driver registers with the IOMMU core before its own device reset.
+Any future supervised hardware test needs a retained trace of the actual
+slot, client, controller configuration and reset counter. Look for
+`Blair: deferring match`. Keep the original NFC configuration for
+that comparison and retain the matched 5.4 recovery set.
