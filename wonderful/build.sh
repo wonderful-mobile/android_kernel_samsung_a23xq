@@ -12,7 +12,7 @@ DIST="$TOP/dist"
 
 DEVICE="a23xq"
 DEVICE_NAME="Samsung Galaxy A23 5G"
-PROJECT_VERSION="${WONDERFUL_VERSION:-6.1.145-exp1}"
+PROJECT_VERSION="${WONDERFUL_VERSION:-0.9.5}"
 CHANNEL="${WONDERFUL_CHANNEL:-experimental}"
 
 # Upstream GKI 2.0 root drivers pinned to reviewed release tags
@@ -28,7 +28,8 @@ AK3_REF="${AK3_REF:-41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1}"
 TOOLCHAIN_DIR="${TOOLCHAIN_DIR:-$HOME/.cache/wonderful/toolchains/clang-r522817}"
 ROOT="ksun"
 JOBS="$(nproc)"
-BUILD_KGSL=true
+# Keep the paired vendor driver. The experimental replacement caused early boot failures.
+BUILD_KGSL=false
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -39,8 +40,9 @@ while [ $# -gt 0 ]; do
 	-r|--root) ROOT="$2"; shift 2 ;;
 	-j|--jobs) JOBS="$2"; shift 2 ;;
 	--no-kgsl) BUILD_KGSL=false; shift ;;
+	--experimental-kgsl) BUILD_KGSL=true; shift ;;
 	-h|--help)
-		echo "Usage: $0 [--root none|ksun|sukisu|bakasu] [--jobs N] [--no-kgsl]"
+		echo "Usage: $0 [--root none|ksun|sukisu|bakasu] [--jobs N] [--no-kgsl|--experimental-kgsl]"
 		exit 0 ;;
 	*) die "unknown option: $1" ;;
 	esac
@@ -178,6 +180,7 @@ MAKE_ARGS=(
 )
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
 info "Building Linux 6.1.145 Image & modules ($JOBS jobs)"
 make "${MAKE_ARGS[@]}" Image modules
 
@@ -186,7 +189,7 @@ if $BUILD_KGSL; then
 	make "${MAKE_ARGS[@]}" M="$TOP/graphics" \
 		KGSL_PATH="$TOP/graphics" KERNEL_SRC="$KSRC" \
 		CONFIG_QCOM_KGSL=m modules
-	cp -f "$TOP/graphics/msm_kgsl.ko" "$DIST/msm_kgsl-$PROJECT_VERSION-$VARIANT.ko"
+	cp -f "$TOP/graphics/msm_kgsl.ko" "$WORK/experimental-msm_kgsl-$PROJECT_VERSION-$VARIANT.ko"
 fi
 
 info "Packaging AnyKernel3 zip"
@@ -199,7 +202,7 @@ cp "$TOP/wonderful/anykernel.sh" "$stage/anykernel.sh"
 cp "$OUT/arch/arm64/boot/Image" "$stage/Image"
 
 sha="$(git -C "$TOP" rev-parse --short=12 HEAD 2>/dev/null || echo local)"
-name="Wonderful-$PROJECT_VERSION-$DEVICE-$VARIANT-$sha.zip"
+name="Wonderful-$PROJECT_VERSION-Linux-6.1.145-$DEVICE-$VARIANT-$sha-NoMount.zip"
 rm -f "$DIST/$name" "$DIST/$name.sha256"
 (cd "$stage" && zip -qr9 "$DIST/$name" .)
 (cd "$DIST" && sha256sum "$name" > "$name.sha256")

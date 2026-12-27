@@ -390,6 +390,10 @@ static int devfreq_set_target(struct devfreq *devfreq, unsigned long new_freq,
 	return err;
 }
 
+#ifdef CONFIG_WONDERFUL_A23_GPU_BOOST
+#include "wonderful_a23.h"
+#endif
+
 /**
  * devfreq_update_target() - Reevaluate the device and configure frequency
  *			   on the final stage.
@@ -416,6 +420,9 @@ int devfreq_update_target(struct devfreq *devfreq, unsigned long freq)
 	if (err)
 		return err;
 	devfreq_get_freq_range(devfreq, &min_freq, &max_freq);
+#ifdef CONFIG_WONDERFUL_A23_GPU_BOOST
+	freq = a23_gpu_target(devfreq, freq, min_freq, max_freq);
+#endif
 
 	if (freq < min_freq) {
 		freq = min_freq;
@@ -1818,7 +1825,16 @@ static struct attribute *devfreq_attrs[] = {
 	&dev_attr_trans_stat.attr,
 	NULL,
 };
-ATTRIBUTE_GROUPS(devfreq);
+static const struct attribute_group devfreq_group = {
+	.attrs = devfreq_attrs,
+};
+static const struct attribute_group *devfreq_groups[] = {
+	&devfreq_group,
+#ifdef CONFIG_WONDERFUL_A23_GPU_BOOST
+	&a23_gpu_group,
+#endif
+	NULL,
+};
 
 static ssize_t polling_interval_show(struct device *dev,
 				     struct device_attribute *attr, char *buf)

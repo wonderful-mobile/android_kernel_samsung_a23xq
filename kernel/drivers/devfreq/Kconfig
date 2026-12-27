@@ -30,6 +30,13 @@ menuconfig PM_DEVFREQ
 
 if PM_DEVFREQ
 
+config WONDERFUL_A23_GPU_BOOST
+	bool "A23 5G optional GPU frequency boost"
+	depends on ARM64
+	help
+	  Provide an opt-in mid-load frequency bias for the A23 KGSL GPU.
+	  It remains disabled at boot and respects devfreq constraints.
+
 comment "DEVFREQ Governors"
 
 config DEVFREQ_GOV_SIMPLE_ONDEMAND

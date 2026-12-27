@@ -5,7 +5,7 @@
 
 ### AnyKernel setup
 properties() { '
-kernel.string=Wonderful Kernel 6.1.145 by Phapoom Saksri (blueskychan-dev)
+kernel.string=Wonderful Kernel 0.9.5 (Linux 6.1.145) by Phapoom Saksri (blueskychan-dev)
 do.devicecheck=1
 do.modules=0
 do.systemless=1
