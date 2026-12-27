@@ -76,6 +76,7 @@ obj-$(CONFIG_UTS_NS) += utsname.o
 obj-$(CONFIG_USER_NS) += user_namespace.o
 obj-$(CONFIG_PID_NS) += pid_namespace.o
 obj-$(CONFIG_IKCONFIG) += configs.o
+configs-y := configs_proc.o configs_data.o
 obj-$(CONFIG_IKHEADERS) += kheaders.o
 obj-$(CONFIG_SMP) += stop_machine.o
 obj-$(CONFIG_KPROBES_SANITY_TEST) += test_kprobes.o
@@ -125,10 +126,12 @@ obj-$(CONFIG_GCC_PLUGIN_STACKLEAK) += stackleak.o
 KASAN_SANITIZE_stackleak.o := n
 KCOV_INSTRUMENT_stackleak.o := n
 
-$(obj)/configs.o: $(obj)/config_data.gz
+# Assemble the changing payload separately. Keep init and proc callbacks
+# under the same ThinLTO and CFI flags as the rest of the kernel.
+$(obj)/configs_data.o: $(obj)/config_data.gz
 
 targets += config_data config_data.gz
-$(obj)/config_data.gz: arch/arm64/configs/vendor/a23xq_eur_open_defconfig FORCE
+$(obj)/config_data.gz: $(obj)/config_data FORCE
 	$(call if_changed,gzip)
 
 filechk_cat = cat $<

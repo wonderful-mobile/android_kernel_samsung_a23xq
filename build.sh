@@ -317,6 +317,7 @@ configure() {
 	esac
 
 	make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
+	grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
 
 	# Fail early if a requested option did not survive olddefconfig.
 	if [ "$ROOT" != none ]; then
@@ -345,7 +346,7 @@ package() {
 	if [ -f "$OUT/wonderful_build_info.txt" ]; then
 		cp "$OUT/wonderful_build_info.txt" "$stage/build_info"
 	fi
-	name="Wonderful-$PROJECT_VERSION-$DEVICE-$VARIANT-$sha.zip"
+	name="Wonderful-$PROJECT_VERSION-Linux-5.4.254-$DEVICE-$VARIANT-$sha-NoMount.zip"
 	rm -f "$DIST/$name" "$DIST/$name.sha256"
 	(cd "$stage" && zip -qr9 "$DIST/$name" .)
 	(cd "$DIST" && sha256sum "$name" > "$name.sha256")
@@ -442,6 +443,13 @@ info "Building with $JOBS jobs (clang $(clang --version | head -1 | grep -o 'cla
 start=$SECONDS
 make "${MAKE_ARGS[@]}" -j"$JOBS"
 [ -f "$OUT/arch/arm64/boot/Image" ] || die "build finished but out/arch/arm64/boot/Image is missing"
+# A readable payload alone does not prove the initcall has CFI instrumentation.
+if grep -qx 'CONFIG_CFI_CLANG=y' "$OUT/.config" && grep -qx 'CONFIG_IKCONFIG_PROC=y' "$OUT/.config"; then
+	grep -qw -- '-fsanitize=cfi' "$OUT/kernel/.configs_proc.o.cmd" ||
+		die "Missing CFI instrumentation for the /proc/config.gz callbacks"
+fi
+scripts/extract-ikconfig "$OUT/arch/arm64/boot/Image" >"$OUT/embedded.config" || die "Cannot read embedded kernel configuration"
+cmp -s "$OUT/.config" "$OUT/embedded.config" || die "Embedded kernel configuration differs from the build"
 ok "Kernel built in $(((SECONDS - start) / 60))m $(((SECONDS - start) % 60))s: $(strings "$OUT/arch/arm64/boot/Image" | grep -m1 'Linux version' | cut -d' ' -f1-3)"
 
 $PACKAGE && package

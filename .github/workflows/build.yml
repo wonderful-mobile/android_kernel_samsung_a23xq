@@ -1,9 +1,8 @@
 name: Build Wonderful Kernel
 
 # Manual runs build every variant from the chosen branch and upload them as
-# workflow artifacts. Pushing a tag like v0.9 also publishes a GitHub release
-# with fixed file names, which the install guide on the website links to:
-#   Wonderful-<device>-<variant>.zip
+# workflow artifacts. Keep the project, Linux version, variant and NoMount
+# suffix intact so a release cannot mix up the two A23 vendor stacks.
 
 on:
   workflow_dispatch:
@@ -45,13 +44,12 @@ jobs:
           KBUILD_BUILD_HOST: github-actions
         run: ./build.sh ${{ matrix.args }}
 
-      - name: Name release file
+      - name: Verify and stage release files
         run: |
-          . wonderful/device.conf
           mkdir release
-          cp dist/*.zip "release/Wonderful-${DEVICE}-${{ matrix.variant }}.zip"
-          cp dist/*.txt "release/Wonderful-${DEVICE}-${{ matrix.variant }}.txt"
-          cp out/.config "release/Wonderful-${DEVICE}-${{ matrix.variant }}.config"
+          (cd dist && sha256sum -c ./*.zip.sha256)
+          cp dist/*.zip dist/*.zip.sha256 dist/*.txt release/
+          cp out/.config "release/Wonderful-a23xq-5.4.254-${{ matrix.variant }}.config"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,4 +74,5 @@ jobs:
           generate_release_notes: true
           files: |
             release/*.zip
+            release/*.zip.sha256
             release/*.txt
