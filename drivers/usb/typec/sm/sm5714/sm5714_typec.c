@@ -4242,11 +4242,17 @@ static void sm5714_usbpd_shutdown(struct i2c_client *i2c)
 	if (_data->vbus_noti_status == STATUS_VBUS_HIGH && !_data->is_attached)
 		pr_err("%s : VBUS is valid without CC Attach\n", __func__);
 #endif
+	/* A controller reset can assert the level-triggered PD interrupt.
+	 * Drain its thread before the parent I2C adapter shuts down.
+	 */
+	if (i2c->irq > 0)
+		disable_irq(i2c->irq);
+
 	cancel_delayed_work_sync(&_data->debug_work);
 	sm5714_usbpd_set_vbus_dischg_gpio(_data, 0);
 
-	if (_data->pd_support && !is_rid_attached) {
-		sm5714_usbpd_read_reg(i2c, SM5714_REG_CC_CNTL3, &data);
+	if (_data->pd_support && !is_rid_attached &&
+	    !sm5714_usbpd_read_reg(i2c, SM5714_REG_CC_CNTL3, &data)) {
 		data |= 0x04; /* go to ErrorRecovery State */
 		sm5714_usbpd_write_reg(i2c, SM5714_REG_CC_CNTL3, data);
 	}
