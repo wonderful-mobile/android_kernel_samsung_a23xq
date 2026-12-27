@@ -29,5 +29,9 @@ PATCH_VBMETA_FLAG=auto;
 ui_print " " "Wonderful Kernel 6.1.145 Experimental for Galaxy A23 5G (a23xq)."
 ui_print "Requires 6.1.145 vendor.img, vendor_boot.img, and dtbo.img first!" " ";
 
+. "$AKHOME/check-vendor.sh"
+check_a23_vendor /vendor/lib/modules "$AKHOME/modules.sha256" /dev/block/by-name ||
+    abort "A23 6.1 vendor mismatch or vendor not mounted. Install the matching signed module set before updating boot."
+
 split_boot;
 flash_boot;

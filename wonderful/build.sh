@@ -60,6 +60,10 @@ esac
 export PATH="$TOOLCHAIN_DIR/bin:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1
 
+# Never package a local change to the protected-symbol policy by accident.
+git -C "$TOP" diff --quiet HEAD -- kernel/kernel/module/gki_module.c ||
+    die "Uncommitted GKI export policy. Build from a clean checkout."
+
 DRIVER_LINKED=false
 cleanup() {
 	if $DRIVER_LINKED; then
@@ -203,6 +207,12 @@ cp "$OUT/arch/arm64/boot/Image" "$stage/Image"
 
 sha="$(git -C "$TOP" rev-parse --short=12 HEAD 2>/dev/null || echo local)"
 name="Wonderful-$PROJECT_VERSION-Linux-6.1.145-$DEVICE-$VARIANT-$sha-NoMount.zip"
+pair="$DIST/${name%.zip}.modules"
+bash "$TOP/wonderful/stage-gki.sh" "$OUT" "$pair"
+cp "$TOP/wonderful/check-vendor.sh" "$stage/"
+cp "$pair/modules.sha256" "$stage/"
+# Preserve the port's graphics module. An out-of-tree replacement is untested.
+echo "0f8e4cd13b617ef9a6d4d5447197d01333075e62c09f56c0fe3b22c9e0ea7a23  msm_kgsl.ko" >> "$stage/modules.sha256"
 rm -f "$DIST/$name" "$DIST/$name.sha256"
 (cd "$stage" && zip -qr9 "$DIST/$name" .)
 (cd "$DIST" && sha256sum "$name" > "$name.sha256")
