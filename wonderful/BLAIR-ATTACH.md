@@ -1,6 +1,6 @@
 # A23 5G delayed stream match experiment
 
-**Offline only. Bootability unknown.** Keep this branch separate from release builds.
+**Boot experiment on SM-A236E.** Keep this branch separate from release builds.
 The Samsung 5.4 driver waits until domain attachment to program a new
 stream match. The 6.1 driver issues a FAULT entry at allocation. On the
 SM-A236E, firmware reported invalid S2CR values for both 0x20300 and
@@ -33,3 +33,21 @@ records intent before the register write. It cannot establish whether
 firmware accepted it. Compare retained kernel messages to secure monitor
 timestamps for the same reset. The limit applies across controllers
 and excludes later attach, release and reset paths.
+
+
+## Initial hardware observations, 28 December 2026
+
+Two starts with the 7220a2c71 KernelSU-Next pair and the trace module
+reached Android. Each logged 44 deferred matches and three FAULT requests
+in slots 1, 2 and 3. The clients varied across boots. A third start with
+ST21NFC added reached Android with NFC on. The reset history counter
+remained at 478. Successful boots do not prove that the earlier firmware
+failures have been eliminated. The two early modules are external to the
+kernel ZIP.
+
+The diagnostic repacker in `wonderful/a23xq/ramdisk.py` checks the
+recorded base vendor_boot and the SHA-256 values of the two previously
+verified modules. It accepts the trace driver alone or the trace driver
+plus ST21NFC. A local test key is required. Never combine it with the
+older FAULT encoding change. The readback branch is a different
+experiment and was not used for these boots.

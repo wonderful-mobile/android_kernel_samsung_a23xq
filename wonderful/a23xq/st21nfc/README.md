@@ -27,6 +27,11 @@ KernelSU-Next build bound I2C 34-0008. The device node appeared after
 Samsung init had already run. Applying the vendor policy (nfc:nfc, 0660)
 and restarting the ST HAL brought Android NFC to the on state. A physical
 tag was not tested. An early boot trial that also replaced the SMMU
-module failed with a secure firmware fault. Automatic loading and
-permissions remain unverified. Keep the driver out of release images
-until a separate boot test and a physical read succeed.
+module failed with a secure firmware fault.
+
+On 28 December the matching 7220a2c71 KernelSU-Next pair started Android
+with the deferred stream experiment and ST21NFC appended to both early
+module lists. The driver bound 34-0008 during boot. Samsung init assigned
+nfc:nfc mode 0660. The ST HAL started and Android reported NFC on without
+manual permission changes or a service restart. Physical tag reads remain
+untested. Keep this trial out of public releases.
