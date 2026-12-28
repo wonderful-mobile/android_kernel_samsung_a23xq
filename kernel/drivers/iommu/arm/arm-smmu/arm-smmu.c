@@ -1909,6 +1909,11 @@ static int arm_smmu_master_alloc_smes(struct device *dev)
 		if (defer)
 			continue;
 		arm_smmu_write_sme(smmu, idx);
+		if (smrs && smmu->s2crs[idx].type == S2CR_TYPE_FAULT &&
+		    of_device_is_compatible(smmu->dev->of_node, "qcom,qsmmu-v500"))
+			dev_info(smmu->dev, "Blair: allocation slot=%d smr=%#x s2cr=%#x\n",
+				 idx, arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(idx)),
+				 arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(idx)));
 	}
 	mutex_unlock(&smmu->stream_map_mutex);
 
@@ -3140,6 +3145,11 @@ static int arm_smmu_handoff_cbs(struct arm_smmu_device *smmu)
 			smrs.mask = FIELD_GET(ARM_SMMU_SMR_MASK,
 					      smr & ~ARM_SMMU_SMR_VALID);
 		}
+
+		if (blair_defer_match &&
+		    of_device_is_compatible(smmu->dev->of_node, "qcom,qsmmu-v500"))
+			dev_info(smmu->dev, "Blair: firmware slot=%d smr=%#x s2cr=%#x\n",
+				 i, smr, arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(i)));
 
 		for (index = 0; index < num_handoff_smrs; index++) {
 
