@@ -1,0 +1,32 @@
+{
+  "restore": {
+    "dtbo": "d868cc107b0364483fb9d89018c5560406c5af7f98f672b1590d592f8c7728bc",
+    "vendor": "c5414f72d8544afd0731f81c547ca1a5a34ab3dc18a84371026d95f1c2645ff8",
+    "vendor_boot": "2a9d782b539d21e43463f6f6564de94d4a8a12fb36e746ad4c8d2cef0a0f477f",
+    "boot": "02df6a51192d382c40b173201f4dddfbcaade5a80086b8da9f73b4c820fd824d"
+  },
+  "ksun": {
+    "boot": "cb394d265838053c079fff5d42bfeb75eba28b424effcdaf6504033749bac59c",
+    "vendor": "b96bfca21bf8f1650eee7a81e269818b7e3006565abd0a4279c5b903c687beeb",
+    "vendor_boot": "b19acabc8353592ee258381ee86ec7ba762f130f1ca532a3eb12eb3407d968e5",
+    "dtbo": "d851ff5d75283b92f75971586d9ce29dde74c49b5c0f2a3c3ff908e849f3108b"
+  },
+  "none": {
+    "boot": "84989e2f40f4d2dccc88c75cb0dd283ad17e9d6df6c6c657d1a911a84cd1e3fa",
+    "vendor": "61afb7d9080a8e2bfdec527d24a9b9b7a956f0e1ed37f373c6a64903340bada3",
+    "vendor_boot": "b19acabc8353592ee258381ee86ec7ba762f130f1ca532a3eb12eb3407d968e5",
+    "dtbo": "d851ff5d75283b92f75971586d9ce29dde74c49b5c0f2a3c3ff908e849f3108b"
+  },
+  "bakasu": {
+    "boot": "777ecfca74085db2e8fdcab25aabe20f475aab1c075e40c82b9b285fafeb3045",
+    "vendor": "2d01e82dc24382bb5edbb16636d54e961ec534786270fd6b0ee2ef8135120d89",
+    "vendor_boot": "b19acabc8353592ee258381ee86ec7ba762f130f1ca532a3eb12eb3407d968e5",
+    "dtbo": "d851ff5d75283b92f75971586d9ce29dde74c49b5c0f2a3c3ff908e849f3108b"
+  },
+  "sukisu": {
+    "boot": "4afd3f70b48d66a4e75095e937a4444162d10161ce04a25d11be6ab790bc788c",
+    "vendor": "d30e82f1af91205a0517eea20131a121110a64ea2f429a141dbcc3cceed76532",
+    "vendor_boot": "b19acabc8353592ee258381ee86ec7ba762f130f1ca532a3eb12eb3407d968e5",
+    "dtbo": "d851ff5d75283b92f75971586d9ce29dde74c49b5c0f2a3c3ff908e849f3108b"
+  }
+}
