@@ -23,5 +23,13 @@ which case the driver retains the original write. In particular the
 driver registers with the IOMMU core before its own device reset.
 Any future supervised hardware test needs a retained trace of the actual
 slot, client, controller configuration and reset counter. Look for
-`Blair: deferring match`. Keep the original NFC configuration for
+`Blair: deferring match` or `Blair: writing fault`. Keep the original NFC configuration for
 that comparison and retain the matched 5.4 recovery set.
+
+The first 64 v500 FAULT allocation decisions on Blair log the controller,
+client device, slot, stream ID, mask, sCR0, pin and software validity.
+The sCR0 sample is taken for logging after the decision. A write message
+records intent before the register write. It cannot establish whether
+firmware accepted it. Compare retained kernel messages to secure monitor
+timestamps for the same reset. The limit applies across controllers
+and excludes later attach, release and reset paths.

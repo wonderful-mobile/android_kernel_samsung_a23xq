@@ -1891,11 +1891,23 @@ static int arm_smmu_master_alloc_smes(struct device *dev)
 
 	/* Serialize the slot check with attach, free and SID switches. */
 	for_each_cfg_sme(cfg, fwspec, i, idx) {
-		if (blair_can_defer_match(smmu, idx)) {
-			dev_info_once(smmu->dev, "Blair: deferring match for %s, slot %d, SID %#x\n",
-				      dev_name(dev), idx, smrs[idx].id);
-			continue;
+		bool defer = blair_can_defer_match(smmu, idx);
+
+		/* Bound early diagnostics even if a client probes repeatedly. */
+		if (smrs && smmu->s2crs[idx].type == S2CR_TYPE_FAULT &&
+		    of_device_is_compatible(smmu->dev->of_node, "qcom,qsmmu-v500")) {
+			static atomic_t remaining = ATOMIC_INIT(64);
+
+			if (atomic_dec_if_positive(&remaining) >= 0)
+				dev_info(smmu->dev,
+					 "Blair: %s client=%s slot=%d sid=%#x mask=%#x ctrl=%#x pinned=%d valid=%d\n",
+					 defer ? "deferring match" : "writing fault",
+					 dev_name(dev), idx, smrs[idx].id, smrs[idx].mask,
+					 arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_sCR0),
+					 smmu->s2crs[idx].pinned, smrs[idx].valid);
 		}
+		if (defer)
+			continue;
 		arm_smmu_write_sme(smmu, idx);
 	}
 	mutex_unlock(&smmu->stream_map_mutex);
