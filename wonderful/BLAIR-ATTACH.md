@@ -51,3 +51,16 @@ verified modules. It accepts the trace driver alone or the trace driver
 plus ST21NFC. A local test key is required. Never combine it with the
 older FAULT encoding change. The readback branch is a different
 experiment and was not used for these boots.
+
+### Combined driver and shutdown test
+
+The same signed early modules were verified against 5905270669e0
+and tested with its matching vendor image. One start from recovery
+and two warm restarts reached Android with NFC on, both SIMs loaded
+and NoMount 24. Both retained restart logs lacked the SM5714 suspended
+transfer warning seen on 7220a2c71. Across the six Android starts the
+counter stayed at 478. Each start deferred 44 mappings and still logged
+FAULT requests in slots 1, 2 and 3. This is a short USB-connected
+test on one device. Cold starts, physical NFC reads, longer testing
+and identification of the previously rejected firmware requests
+remain open. Keep the combination on hold.
