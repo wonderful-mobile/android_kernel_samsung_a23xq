@@ -3086,13 +3086,44 @@ static int arm_smmu_id_size_to_bits(int size)
 	}
 }
 
+/*
+ * SM-A236E firmware leaves three unmasked translations in addition to
+ * the display handoff. The controller retained the old S2CR when Linux
+ * tried to install FAULT for a different SID in these slots. Reuse the
+ * standard pinned handoff path only for the complete observed layout.
+ * Slot zero belongs to the disabled SDHCI controller and shares CB0.
+ */
+static bool blair_boot_streams(struct arm_smmu_device *smmu)
+{
+	static const u16 ids[] = { 0x40, 0xe0, 0x60 };
+	unsigned int i;
+
+	if (!blair_defer_match || !disable_bypass ||
+	    !(smmu->options & ARM_SMMU_OPT_SKIP_INIT) ||
+	    (smmu->features & ARM_SMMU_FEAT_EXIDS) ||
+	    smmu->num_mapping_groups != 53 || smmu->num_context_banks != 48 ||
+	    smmu->phys_addr != 0xc600000 ||
+	    !of_device_is_compatible(smmu->dev->of_node, "qcom,qsmmu-v500"))
+		return false;
+
+	for (i = 0; i < ARRAY_SIZE(ids); i++) {
+		if (arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i + 1)) !=
+		    (ARM_SMMU_SMR_VALID | ids[i]) ||
+		    arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_S2CR(i + 1)) != i)
+			return false;
+	}
+
+	return true;
+}
+
 static int arm_smmu_handoff_cbs(struct arm_smmu_device *smmu)
 {
 	u32 i, smr, s2cr;
 	u32 index;
-	struct arm_smmu_smr	smrs;
+	struct arm_smmu_smr	smrs = {};
 	struct arm_smmu_smr	*handoff_smrs;
 	int num_handoff_smrs;
+	bool preserve_boot;
 	const __be32 *cell;
 
 	cell = of_get_property(smmu->dev->of_node, "qcom,handoff-smrs", NULL);
@@ -3104,7 +3135,10 @@ static int arm_smmu_handoff_cbs(struct arm_smmu_device *smmu)
 	if (num_handoff_smrs < 0)
 		return 0;
 
-	handoff_smrs = kcalloc(num_handoff_smrs, sizeof(*handoff_smrs),
+	preserve_boot = num_handoff_smrs == 1 && of_read_number(cell, 1) == 0x820 &&
+			of_read_number(cell + 1, 1) == 2 && blair_boot_streams(smmu);
+	handoff_smrs = kcalloc(num_handoff_smrs + (preserve_boot ? 3 : 0),
+			       sizeof(*handoff_smrs),
 			       GFP_KERNEL);
 	if (!handoff_smrs)
 		return -ENOMEM;
@@ -3114,6 +3148,18 @@ static int arm_smmu_handoff_cbs(struct arm_smmu_device *smmu)
 		handoff_smrs[i].mask = of_read_number(cell++, 1);
 		handoff_smrs[i].valid = true;
 		handoff_smrs[i].used = true;
+	}
+
+	if (preserve_boot) {
+		for (i = 1; i <= 3; i++) {
+			struct arm_smmu_smr *entry = &handoff_smrs[num_handoff_smrs++];
+
+			smr = arm_smmu_gr0_read(smmu, ARM_SMMU_GR0_SMR(i));
+			entry->id = FIELD_GET(ARM_SMMU_SMR_ID, smr);
+			entry->valid = true;
+			entry->used = true;
+		}
+		dev_info(smmu->dev, "Blair: retaining SDHCI, USB and UFS streams\n");
 	}
 
 
