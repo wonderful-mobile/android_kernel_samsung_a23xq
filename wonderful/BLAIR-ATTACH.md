@@ -64,3 +64,17 @@ FAULT requests in slots 1, 2 and 3. This is a short USB-connected
 test on one device. Cold starts, physical NFC reads, longer testing
 and identification of the previously rejected firmware requests
 remain open. Keep the combination on hold.
+
+## SM-A236E handoff trial, 28 December 2026
+
+Firmware left SDHCI, USB and UFS translated in slots 1–3 (stream IDs
+0x40, 0xe0 and 0x60). Fault writes read back as the original translations.
+Preserve these entries on the observed controller layout before allocating
+other clients. The display handoff and bypass policy remain in effect.
+
+The private 0.9.5 NoMount vendor_boot contains the updated SMMU and ST21NFC
+modules. The installer checks its digest before modifying boot. All four
+kernel variants passed offline module import checks. KernelSU Next reached
+Android after installation, warm restart and unplugged startup with the
+reset counter at 479 throughout. The previous fatal NoC event remains
+unexplained. These short trials cannot establish long-term reliability.

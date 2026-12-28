@@ -11,7 +11,7 @@ import tempfile
 BASE = '9e75facd72003563a22980d71162881233bbd089db0b44d68476defb3ec1821a'
 SMMU = '7c9a021824a7d9e5432699c019923043beb2a8c1baf25e243439ba91622fa843'
 # The exact modules checked against both KernelSU-Next images.
-TRACE = '8f4ceeb035b183a3cfb61e6f1c875605715e5b3e43854cdbf824551d1f925644'
+TRACE = '48bb95fc16e6cb1be02f7fe1f8f25f1a4fdf7b7ce39f7b2d481ec852df50dc4a'
 NFC = 'ef91fc0fa5694ffcf4b13f904b32437d63d8d36b5156db1fec6a9c089c5cc667'
 PAGE = 4096
 def check(ok, what):
