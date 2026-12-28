@@ -43,6 +43,9 @@ ui_print "Do not use it on device-specific AOSP ROMs such as LineageOS:" "they w
 
 # Only the kernel Image is replaced. The ramdisk (and any root already
 # patched into it) is left exactly as it is.
+. "$AKHOME/paired-check.sh" || abort "Missing A23 vendor check."
+a23_check_stack /dev/block/mapper/vendor /dev/block/by-name ||
+  abort "This test kernel requires the matching A23 5.4 vendor, vendor_boot and DTBO."
 split_boot;
 flash_boot;
 ## end boot install

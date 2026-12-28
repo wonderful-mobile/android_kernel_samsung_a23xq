@@ -336,7 +336,7 @@ package() {
 	rm -rf "$stage" && mkdir -p "$stage" "$DIST"
 	cp -r "$ak3"/tools "$ak3"/META-INF "$stage"/
 	cp "$ak3"/LICENSE "$stage"/ 2>/dev/null || true
-	cp wonderful/anykernel.sh "$stage"/anykernel.sh
+	cp wonderful/anykernel.sh wonderful/paired-check.sh "$stage"/
 	cp "$OUT/arch/arm64/boot/Image" "$stage"/
 
 	release="$(cat "$OUT/include/config/kernel.release")"

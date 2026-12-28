@@ -39,3 +39,22 @@ Omit both optional paths for a config-only check. The tool matches
 Nested alternative module sets must be checked separately. An unresolved
 symbol can come from a separate provider. Passing this screen alone does
 not establish binary compatibility or replace a real boot test.
+
+## Private SM-A236E paired builds
+
+The 0.9.5 NoMount kernel uses MODVERSIONS to satisfy the Android matrix.
+The original vendor modules fail module_layout checks with this build.
+The ZIP replaces the kernel only. Its preflight requires the exact matching
+vendor, vendor_boot and DTBO. Never mix these with the 6.1 images.
+
+Build the kernel and its modules first. In the same build shell, run
+`tools/a23xq/paired-modules.sh /path/to/external /path/to/out` with a clean
+checkout of [the A23 sources](https://github.com/edward0181/android_kernel_samsung_a23xq/tree/df3761391be33b7faed23a7b80522c3a9cdf4abe).
+This produces the four RMNET modules, HDM and WLAN. The remaining 44
+loaded modules come from the kernel build. The WLAN firmware expects
+the configuration directly under wlan/qca_cld.
+
+The helper does not create a vendor filesystem. For each private image,
+verify the extracted files, module dependencies and all symbol versions
+against each target kernel. Changing the vendor payload requires a new
+digest in wonderful/paired-check.sh and fresh hardware validation.
