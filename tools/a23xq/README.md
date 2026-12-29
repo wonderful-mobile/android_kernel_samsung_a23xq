@@ -44,7 +44,7 @@ not establish binary compatibility or replace a real boot test.
 
 The 0.9.5 NoMount kernel uses MODVERSIONS to satisfy the Android matrix.
 The original vendor modules fail module_layout checks with this build.
-The ZIP replaces the kernel only. Its preflight requires the exact matching
+The ordinary AnyKernel3 ZIP replaces the kernel only. Its preflight requires the exact matching
 vendor, vendor_boot and DTBO. Never mix these with the 6.1 images.
 
 Build the kernel and its modules first. In the same build shell, run
@@ -58,3 +58,27 @@ The helper does not create a vendor filesystem. For each private image,
 verify the extracted files, module dependencies and all symbol versions
 against each target kernel. Changing the vendor payload requires a new
 digest in wonderful/paired-check.sh and fresh hardware validation.
+
+## Wonderful 0.9.5 Beta with Droidspaces
+
+The SM-A236E test build uses KernelSU Next, SUSFS and NoMount 24.
+It retains the stock GPU table. The tested bin 177 tops out at 840 MHz.
+The Droidspaces configuration changes module versions, so keep the
+output and its vendor modules together.
+
+```sh
+DROIDSPACES=1 ./build.sh --root ksun --susfs --no-zip
+tools/a23xq/paired-modules.sh /path/to/external out-droidspaces
+```
+
+Use the same toolchain environment for both commands. Check the resulting
+vendor directory against `out-droidspaces/.config` and
+`out-droidspaces/Module.symvers` as described above. All 50 modules
+passed on the tested pair. The phone booted Android and ran a minimal
+container with its own PID 1. Full distribution startup and container
+networking remain untested.
+
+Use the [recovery package tools on the 6.1 branch](https://github.com/wonderful-mobile/android_kernel_samsung_a23xq/tree/wonderful-6.1-experiment/wonderful/migration)
+for the private four-partition Beta installer and Restore Previous. The
+installer pins the tested image hashes. A new kernel build needs its own
+compatibility and hardware checks before packaging. Keep images local.
