@@ -11,6 +11,19 @@ index a3079e66..2f41b501 100644
  #include "ss/services.h"
  #include "linux/lsm_audit.h" // IWYU pragma: keep
  #include "xfrm.h"
+diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
+index bfd21917..60ca8922 100644
+--- a/kernel/selinux/sepolicy.c
++++ b/kernel/selinux/sepolicy.c
+@@ -1072,7 +1072,7 @@ bool ksu_genfscon(struct policydb *db, const char *fs_name, const char *path,
+     return add_genfscon(db, fs_name, path, ctx);
+ }
+ 
+-#ifdef SELINUX_POLICY_INSTEAD_SELINUX_SS
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+ 
+ // https://github.com/torvalds/linux/commit/581646c3fb98494009671f6d347ea125bc0e663a
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
 diff --git a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
 index 569a5d25..092f1326 100644
 --- a/kernel/supercall/supercall.c
