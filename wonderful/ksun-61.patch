@@ -41,10 +41,55 @@ index bfd21917..60ca8922 100644
  // https://github.com/torvalds/linux/commit/581646c3fb98494009671f6d347ea125bc0e663a
  #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
 diff --git a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
-index 569a5d25..092f1326 100644
+index 569a5d25..3308f097 100644
 --- a/kernel/supercall/supercall.c
 +++ b/kernel/supercall/supercall.c
-@@ -294,13 +294,11 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
+@@ -109,6 +109,28 @@ bool ksu_is_su_session_fd(const struct file *filp)
+     return context && (context->permissions & KSU_DRIVER_PERMISSION_SU_SESSION);
+ }
+ 
++#ifdef CONFIG_KSU_SUSFS
++/* The feature response spans multiple pages. A kprobe pre-handler cannot
++ * fault in the caller's pages. Finish the query in the same task before
++ * returning to userspace, retaining only the user address, never the
++ * probe's pointer to a stack variable.
++ */
++struct susfs_features_work {
++    struct callback_head work;
++    void __user *out;
++};
++
++static void susfs_features_resume(struct callback_head *work)
++{
++    struct susfs_features_work *req =
++        container_of(work, struct susfs_features_work, work);
++
++    if (current->mm && !(current->flags & PF_EXITING))
++        susfs_get_enabled_features(&req->out);
++    kfree(req);
++}
++#endif
++
+ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
+ 			  void __user **arg)
+ {
+@@ -200,7 +222,14 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
+             return 0;
+         }
+         if (cmd == CMD_SUSFS_SHOW_ENABLED_FEATURES) {
+-            susfs_get_enabled_features(arg);
++            struct susfs_features_work *req = kmalloc(sizeof(*req), GFP_ATOMIC);
++
++            if (!req)
++                return 0;
++            req->out = *arg;
++            init_task_work(&req->work, susfs_features_resume);
++            if (task_work_add(current, &req->work, TWA_RESUME))
++                kfree(req);
+             return 0;
+         }
+         if (cmd == CMD_SUSFS_SHOW_VARIANT) {
+@@ -294,13 +323,11 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
  		uint64_t u_pptr = 0;
  		uint64_t u_ptr = 0;
  
@@ -58,7 +103,7 @@ index 569a5d25..092f1326 100644
  
  		// now we got the __user **
  		// we cannot dereference this as this is __user
-@@ -308,7 +306,6 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
+@@ -308,7 +335,6 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
  		if (copy_from_user(&u_ptr, (void __user *)u_pptr, sizeof(u_ptr)))
  			return 0;
  
