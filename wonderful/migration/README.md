@@ -1,11 +1,59 @@
 # A23 5G all-in-one recovery packages
 
 Private SM-A236E development build for A236EXXSHEZI1 and the pinned TWRP
-3.7.1_12-0 image only. The installer requires the exact four 5.4 hashes
-in images.json. These packages are unsuitable for stock phones, other
-firmware, other models or in-place upgrades from another 6.1 build.
+3.7.1_12-0 image only. Keep all packages local. The experimental 6.1 branch has a
+history of resets. Keep an off-device recovery copy before testing.
 
-## Installation
+## Smart 6.1 and Restore Previous
+
+Use the matching **Smart-KSUN-SUSFS-NoMount** and **Restore-Previous** ZIPs.
+The kernel is 6.1.145 build c95210079264, KernelSU Next 3.4.2, SUSFS
+2.4.0 and NoMount 24. Only this pair creates and reads smart backup history.
+
+1. Check SHA256SUMS. Charge to at least 50% as measured by TWRP. Leave
+   Vendor unmounted. Mount decrypted Data with writable /data/adb for
+   the private history index. Keep the ZIPs accessible in recovery.
+2. Allow 1.5 GiB per migration or 160 MiB per boot update, plus the same
+   space for the backup made during restore. Images go to /data/adb first,
+   then mounted /external_sd or /usb_otg if needed. Protect removable
+   storage and keep the same volume available for restore.
+3. Select **Install → Smart**. Detection runs automatically before writing.
+   Record the displayed Wonderful-A23.* backup path. Wait for verification
+   before rebooting.
+
+| Starting state | Action |
+| --- | --- |
+| Exact four paired 5.4 images in images.json | Save and replace vendor, DTBO, vendor_boot and boot, including ramdisk |
+| Supported 6.1.145 A23 boot with matched vendor_boot and DTBO | Verify vendor, preserve ramdisk and replace only the kernel in boot |
+| Repacked boot already identical | Exit without changing backup history |
+| Unrecognized or incompatible setup | Abort before partition writes |
+
+A modified F2FS vendor must mount read-only without journal recovery and
+match the pinned rfkill, libarc4, tipc and msm_kgsl module hashes. Other
+vendor changes are preserved. These checks cannot establish compatibility
+of every third-party change. The boot repacker checks the A23 kernel banner,
+replacement kernel, ramdisk, header and image size. An unrelated kernel,
+custom disk layout or another firmware may fail the checks.
+
+### Undo a smart installation
+
+In the same TWRP, mount decrypted Data and any original backup media, leave
+Vendor unmounted and select **Install → Restore Previous**. This restores
+the most recent smart backup for this device. A 6.1 update returns to the
+previous boot image. A 5.4 migration returns to all four original images.
+Each successful restore removes one history entry and keeps the backup
+files. It saves the displaced images separately. A missing or changed
+receipt, damaged backup or different current partition hashes block restore.
+The backup index lives under /data/adb/.wonderful-a23-DEVICE_SERIAL. Wiping
+Data removes it. Earlier backups without a smart receipt remain manual.
+Power loss may require manual recovery. Neither ZIP backs up personal data.
+
+## Original fixed packages
+
+The original 6.1 packages require the exact four 5.4 hashes in images.json.
+The fixed Restore-5.4 package always writes the bundled 5.4 set.
+
+### Installation
 
 1. Keep a separate off-device backup and a copy of the Restore-5.4 ZIP.
    Check the download against SHA256SUMS. Have at least 50% charge.
@@ -20,7 +68,7 @@ firmware, other models or in-place upgrades from another 6.1 build.
 4. Wait for the final verification message. Record the backup location
    shown by the installer. Reboot to System only after success.
 
-## Failure and recovery
+### Failure and recovery
 
 Each run saves and verifies all four partitions and SHA256SUMS under a
 unique Wonderful-A23.* directory. This is a partition backup only. It does
@@ -45,3 +93,14 @@ migration-work/mock{ksun,bakasu,sukisu,none}/boot.img. Redirect the build
 output to SHA256SUMS in OUTPUT. The builder verifies the pinned sizes
 and SHA-256 values before packaging and rereads the compressed images.
 Keep all device images and backups private.
+
+For the smart pair, INPUT is the local complete directory with its
+sibling sus61 containing mocksus/boot.img and the pinned paired ZIP.
+Run these checks from this directory with qemu-arm on PATH. The integration
+test uses temporary regular files and mocks device and mount checks.
+
+```sh
+python3 test.py
+python3 build.py INPUT OUTPUT smart previous > OUTPUT/SHA256SUMS
+python3 test_smart.py OUTPUT
+```

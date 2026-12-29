@@ -15,6 +15,8 @@ def run(case):
     with tempfile.TemporaryDirectory() as root:
         d = Path(root)
         script = build.script('ksun')
+        for p, size in build.sizes.items():
+            script = script.replace(f"{p}_size={size}", f"{p}_size={len(new[p])}")
         for p in parts:
             (d / p).write_bytes(old[p])
             for k, data in [('restore', old), ('ksun', new)]:

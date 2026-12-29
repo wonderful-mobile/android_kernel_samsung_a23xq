@@ -8,6 +8,13 @@ from pathlib import Path
 here = Path(__file__).resolve().parent
 sets = json.loads((here / 'images.json').read_text())
 sizes = dict(vendor=1112350720, dtbo=8388608, vendor_boot=100663296, boot=100663296)
+smart = dict(sets['ksun'], boot='8bc9c125101b1b2e4665b55ff655969c8d7b94f5568abe81450fe715a3397e8f')
+extra = {
+    'Image': ('image', '7e68f5b86055bc00b1d6d9c679c295077a213cc9c025c08f533ce7001b7f4695'),
+    'magiskboot': ('tool', '9c07b15a7a0cfee8413b4f1f068227938d30cffb6774dac7b8eba0013c58df70'),
+    'modules.sha256': ('manifest', 'ce3b6c76566739036ab05c86e56bce9dccf4e038daf415c2eeff9bee49579e6d'),
+}
+special = {'smart': '6.1-Experimental-Smart-KSUN-SUSFS-NoMount', 'previous': 'Restore-Previous'}
 binary = 'META-INF/com/google/android/update-binary'
 
 
@@ -18,15 +25,22 @@ def sha(path):
 
 def script(key):
     values = ['mode=' + key]
+    target = smart if key in special else sets[key]
+    helpers = ''
+    if key in special:
+        helpers = (here / 'smart.sh').read_text()
+        values.extend(f'{var}_sha={digest}' for var, digest in extra.values())
     for p, size in sizes.items():
         values += [f'{p}_size={size}', f'{p}_old={sets["restore"][p]}',
-                   f'{p}_new={sets[key][p]}']
-    return (here / 'install.sh').read_text().replace('# CONFIG', '\n'.join(values))
+                   f'{p}_new={target[p]}']
+    return (here / 'install.sh').read_text().replace('# SMART', helpers).replace('# CONFIG', '\n'.join(values))
 
 
 def build(root, dst, key):
     restore = key == 'restore'
     name = 'Restore-5.4' if restore else '6.1-Experimental-' + key
+    name = special.get(key, name)
+    target = smart if key in special else sets[key]
     package = dst / f'Wonderful-A23-0.9.5-{name}.zip'
     source = root / ('local54' if restore else 'local61')
     paths = {p: source / (p + '.img') for p in sizes}
@@ -35,18 +49,37 @@ def build(root, dst, key):
     else:
         paths['boot'] = root / 'migration-work' / ('mock' + key) / 'boot.img'
         paths['vendor'] = source / key / 'vendor.img'
+    if key == 'previous':
+        paths = {}
+    if key == 'smart':
+        work = root.parent / 'sus61'
+        paths['boot'] = work / 'mocksus/boot.img'
+        paths['vendor'] = source / 'ksun/vendor.img'
+        paired, = work.glob('*SUSFS-c95210079264-NoMount-paired.zip')
     tmp = package.with_suffix('.partial')
     with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED, compresslevel=1) as z:
         z.writestr(binary, script(key))
         z.writestr(binary.replace('update-binary', 'updater-script'), '# Shell installer\n')
+        if key == 'smart':
+            with zipfile.ZipFile(paired) as original:
+                for item, (_, digest) in extra.items():
+                    src = 'tools/magiskboot' if item == 'magiskboot' else item
+                    data = original.read(src)
+                    if hashlib.sha256(data).hexdigest() != digest:
+                        raise ValueError(item)
+                    z.writestr(item, data)
         for part, path in paths.items():
-            if path.stat().st_size != sizes[part] or sha(path) != sets[key][part]:
+            if path.stat().st_size != sizes[part] or sha(path) != target[part]:
                 raise ValueError(path)
             z.write(path, part + '.img')
     with zipfile.ZipFile(tmp) as z:
-        for p in sizes:
+        if key == 'smart':
+            for item, (_, digest) in extra.items():
+                if hashlib.sha256(z.read(item)).hexdigest() != digest:
+                    raise ValueError(item)
+        for p in paths:
             with z.open(p + '.img') as f:
-                if hashlib.file_digest(f, 'sha256').hexdigest() != sets[key][p]:
+                if hashlib.file_digest(f, 'sha256').hexdigest() != target[p]:
                     raise ValueError(p)
         if z.read(binary).decode() != script(key):
             raise ValueError(binary)

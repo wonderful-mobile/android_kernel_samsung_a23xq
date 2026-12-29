@@ -4,7 +4,11 @@ umask 077
 # CONFIG
 out=/proc/self/fd/$2
 zip=$3
-parts="vendor dtbo vendor_boot boot"
+all="vendor dtbo vendor_boot boot"
+parts=$all
+mounted=no
+pending=
+# SMART
 tmp=/tmp/wonderful-a23
 ui() { printf 'ui_print %s\nui_print\n' "$*" >>"$out"; }
 fail() { ui "STOP: $*"; exit 1; }
@@ -24,7 +28,7 @@ preflight() {
     check /dev/block/by-name/recovery 0dad92ded5c40d336b4c76f61d0116886eb2041f77122290c0e73ceda14421c2 ||
         fail "Recovery mismatch"
     [ "$(cat /sys/class/power_supply/battery/capacity)" -ge 50 ] || fail "Charge to 50% first"
-    for part in $parts; do
+    for part in $all; do
         dev=$(node "$part")
         [ -b "$dev" ] || fail "Missing $part"
         real=$(readlink -f "$dev")
@@ -43,17 +47,23 @@ preflight() {
 }
 space() {
     free=$(df -Pk "$1" | awk 'END{print $4}')
-    [ "$free" -gt 1500000 ]
+    needed=1500000
+    [ "$parts" != boot ] || needed=160000
+    [ "$free" -gt "$needed" ]
+}
+mounted_base() {
+    mountpoint=$1
+    [ "$1" != /data/adb ] || mountpoint=/data
+    awk -v m="$mountpoint" '$2==m && $1 ~ /^\/dev\/block\// {ok=1} END{exit !ok}' /proc/mounts
 }
 storage() {
     for base in /data/adb /external_sd /usb_otg; do
-        mountpoint=$base
-        [ "$base" != /data/adb ] || mountpoint=/data
-        awk -v m="$mountpoint" '$2==m && $1 ~ /^\/dev\/block\// {ok=1} END{exit !ok}' /proc/mounts || continue
+        mounted_base "$base" || continue
         [ -d "$base" ] && [ "$(readlink -f "$base")" = "$base" ] && space "$base" || continue
         save=$(mktemp -d "$base/Wonderful-A23.XXXXXX") && return 0
     done
-    fail "Mount writable data with /data/adb or external storage with 1.5 GiB free"
+    [ "$parts" != boot ] || fail "Need 160 MiB of writable backup storage"
+    fail "Need 1.5 GiB on writable Data or external storage"
 }
 write_image() {
     check "$1" "$3" && dd if="$1" of="$2" bs=1048576 &&
@@ -76,6 +86,8 @@ finish() {
         if [ "$bad" = 0 ]; then ui "Rollback verified"
         else ui "ROLLBACK FAILED. Stay in recovery. Backup at $save"; fi
     fi
+    [ -z "$pending" ] || rm -f "$pending"
+    if [ "$mounted" = yes ]; then umount "$tmp/vendor" || exit 1; fi
     rm -rf "$tmp"
     exit "$rc"
 }
@@ -91,27 +103,51 @@ for part in $parts; do
     before=$(sha256sum "$dev")
     before=${before%% *}
     eval "${part}_before=\$before"
-    eval "old=\${${part}_old}"
-    if [ "$mode" != restore ]; then
-        [ "$before" = "$old" ] || fail "Expected paired 5.4 $part"
-    fi
+done
+case "$mode" in
+    smart|previous)
+        init_index
+        if [ "$mode" = smart ]; then prepare_smart; else prepare_previous; fi ;;
+    restore) ;;
+    *) for part in $all; do
+           eval "a=\${${part}_before}; b=\${${part}_old}"
+           [ "$a" = "$b" ] || fail "Expected paired 5.4 $part"
+       done ;;
+esac
+for part in $parts; do
     ui "Checking $part payload"
-    unzip -p "$zip" "$part.img" >"$tmp/$part.img" || fail "Extraction failed"
-    eval "hash=\${${part}_new}"
-    check "$tmp/$part.img" "$hash" || fail "Damaged $part payload"
+    if [ "$mode" != previous ] && [ "$parts" != boot ]; then
+        unzip -p "$zip" "$part.img" >"$tmp/$part.img" || fail "Extraction failed"
+    fi
+    eval "hash=\${${part}_new}; size=\${${part}_size}"
+    [ "$(wc -c <"$tmp/$part.img")" -eq "$size" ] &&
+        check "$tmp/$part.img" "$hash" || fail "Damaged $part payload"
 done
 storage
-ui "Saving all four partitions in $save"
+ui "Saving $parts in $save"
 for part in $parts; do
     eval "hash=\${${part}_before}"
     cat "$(node "$part")" >"$save/$part.img" || fail "Backup failed"
     printf '%s  %s.img\n' "$hash" "$part" >>"$save/SHA256SUMS"
 done
+if [ "$mode" = smart ]; then
+    record_transaction >"$tmp/transaction"
+    receipt=$(digest "$tmp/transaction")
+    cat "$tmp/transaction" >"$save/transaction"
+    printf '%s %s\n' "$save" "$receipt" >"$pending"
+    cat "$tmp/history" >>"$pending"
+fi
 sync
 preflight
-for part in $parts; do
+if [ "$mode" = smart ]; then
+    check "$save/transaction" "$receipt" || fail "Backup receipt mismatch"
+fi
+for part in $all; do
     eval "hash=\${${part}_before}"
-    check "$save/$part.img" "$hash" && check "$(node "$part")" "$hash" || fail "Backup mismatch"
+    check "$(node "$part")" "$hash" || fail "Unexpected change to $part"
+    if [ "$parts" != boot ] || [ "$part" = boot ]; then
+        check "$save/$part.img" "$hash" || fail "Backup mismatch"
+    fi
 done
 ui "Backup verified"
 armed=yes
@@ -120,9 +156,14 @@ for part in $parts; do
     ui "Writing and verifying $part"
     write_image "$tmp/$part.img" "$(node "$part")" "$hash" || fail "Failed writing $part"
 done
-for part in $parts; do
+for part in $all; do
     eval "hash=\${${part}_new}"
     check "$(node "$part")" "$hash" || fail "Final readback failed"
 done
+if [ -n "$pending" ]; then
+    trap '' HUP INT TERM
+    mv -f "$pending" "$index" || fail "Could not commit backup index"
+fi
 armed=no
+sync
 ui "All four partitions verified. Backup at $save"
