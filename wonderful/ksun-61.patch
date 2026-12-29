@@ -1,5 +1,5 @@
 diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
-index a3079e66..2f41b501 100644
+index a3079e66..8bc29bce 100644
 --- a/kernel/selinux/rules.c
 +++ b/kernel/selinux/rules.c
 @@ -20,6 +20,8 @@
@@ -11,6 +11,22 @@ index a3079e66..2f41b501 100644
  #include "ss/services.h"
  #include "linux/lsm_audit.h" // IWYU pragma: keep
  #include "xfrm.h"
+@@ -254,6 +256,7 @@ do_stop_machine:
+ out_flush:
+ 	smp_mb();
+ 	reset_avc_cache();
++#endif
+ #ifdef CONFIG_KSU_SUSFS
+     // Allow umount in zygote process without installing zygisk
+     //ksu_allow(db, "zygote", "labeledfs", "filesystem", "unmount");
+@@ -262,7 +265,6 @@ out_flush:
+     susfs_set_ksu_sid();
+     susfs_set_zygote_sid();
+ #endif // #ifdef CONFIG_KSU_SUSFS
+-#endif
+ }
+ 
+ #define KSU_SEPOLICY_MAX_BATCH_SIZE (8U * 1024U * 1024U)
 diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
 index bfd21917..60ca8922 100644
 --- a/kernel/selinux/sepolicy.c
