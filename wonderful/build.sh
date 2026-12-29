@@ -41,6 +41,7 @@ while [ $# -gt 0 ]; do
 	-r|--root) ROOT="$2"; shift 2 ;;
 	-j|--jobs) JOBS="$2"; shift 2 ;;
 	--no-kgsl) BUILD_KGSL=false; shift ;;
+	--droidspaces) DROIDSPACES=true; shift ;;
 	--experimental-kgsl) BUILD_KGSL=true; shift ;;
 	-h|--help)
 		echo "Usage: $0 [--root none|ksun|sukisu|bakasu] [--jobs N] [--no-kgsl|--experimental-kgsl] [--droidspaces]"
