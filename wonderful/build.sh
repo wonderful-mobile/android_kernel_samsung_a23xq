@@ -199,6 +199,14 @@ if [ "$ROOT" = ksun ]; then
 	grep -qx CONFIG_KSU_SUSFS=y "$OUT/.config" || die "Missing SUSFS"
 fi
 if $DROIDSPACES; then
+	# A fresh output directory generates a different signing key. Boot-only
+	# updates must trust the original vendor providers and early modules.
+	if [[ -n "${A23_VENDOR_CERT:-}" ]]; then
+		[[ -s "$A23_VENDOR_CERT" ]] || die "Missing A23 vendor certificate"
+		grep -qx '# CONFIG_MODULE_SIG_ALL is not set' "$OUT/.config" ||
+			die "Certificate-only builds cannot sign new modules"
+		MAKE_ARGS+=("CONFIG_MODULE_SIG_KEY=$(realpath "$A23_VENDOR_CERT")")
+	fi
 	for opt in NAMESPACES PID_NS IPC_NS UTS_NS POSIX_MQUEUE NET_NS USER_NS; do
 		grep -qx "CONFIG_$opt=y" "$OUT/.config" || die "Missing CONFIG_$opt"
 	done
