@@ -2,12 +2,20 @@
 
 Linux **6.1.145** kernel and out-of-tree Qualcomm/Motorola/Samsung module source tree ported for **Samsung Galaxy A23 5G (`a23xq`, Qualcomm SM6375)**.
 
+## Wonderful 0.9.5 Experimental
+
+The private SM-A236E Droidspaces build uses KernelSU Next, SUSFS and
+NoMount 24. Read the [recovery package guide](wonderful/migration/README.md#private-095-droidspaces-trial)
+before switching kernel lines. The generic flashing guide below describes
+the upstream port. The Wonderful build requires a matched vendor stack.
+The latest test passed a warm restart. Earlier resets remain unexplained.
+
 ## Highlights & Status
 
 - **Target OS:** One UI 6.1 (Android 14)
 - **Kernel Version:** `6.1.145-android14-0-a23xq`
 - **Security:** **SELinux `Enforcing`** 
-- **Root Status:** **Unrooted**
+- **Upstream root status:** Unrooted
 
 ## Supported Touchscreen
 - **Display & Touchscreen Support (`r00` – `r10` board revisions):**

@@ -8,7 +8,7 @@ history of resets. Keep an off-device recovery copy before testing.
 
 Use the matching **Smart-KSUN-SUSFS-NoMount** and **Restore-Previous** ZIPs.
 The kernel is 6.1.145 build c95210079264, KernelSU Next 3.4.2, SUSFS
-2.4.0 and NoMount 24. Only this pair creates and reads smart backup history.
+2.4.0 and NoMount 24. The Droidspaces packages below also use smart backup history.
 
 1. Check SHA256SUMS. Charge to at least 50% as measured by TWRP. Leave
    Vendor unmounted. Mount decrypted Data with writable /data/adb for
@@ -40,13 +40,13 @@ custom disk layout or another firmware may fail the checks.
 In the same TWRP, mount decrypted Data and any original backup media, leave
 Vendor unmounted and select **Install → Restore Previous**. This restores
 the most recent smart backup for this device. A 6.1 update returns to the
-previous boot image. A 5.4 migration returns to all four original images.
+previous boot image. A full migration returns to all four original images.
 Each successful restore removes one history entry and keeps the backup
 files. It saves the displaced images separately. A missing or changed
 receipt, damaged backup or different current partition hashes block restore.
 The backup index lives under /data/adb/.wonderful-a23-DEVICE_SERIAL. Wiping
 Data removes it. Earlier backups without a smart receipt remain manual.
-Power loss may require manual recovery. Neither ZIP backs up personal data.
+Power loss may require manual recovery. The ZIPs do not back up personal data.
 
 ## Original fixed packages
 
@@ -139,3 +139,29 @@ ABI, certificate, image and restore audit before updating the pins.
 The Android release remains 6.1.145-android14-0-a23xq. Wonderful 0.9.5
 appears in the build version. The trial uses POSIX message queues to
 enable IPC namespaces while keeping System V IPC and IPv6 NAT off.
+
+### 5.4 Beta and 6.1 Experimental round trip
+
+The private 5.4 Beta Smart installer accepts the exact earlier paired
+5.4 set or either pinned 6.1 set. It verifies and backs up all four
+partitions before replacing them, including the boot ramdisk. An exact
+match with the target leaves the phone and backup history unchanged.
+Modified 6.1 images, including custom ramdisks, cannot use this downgrade
+path. Restore Previous uses the most recent successful transaction, so a
+boot-only 6.1 update can restore another 6.1 build.
+
+Build the 6.1 Droidspaces pair above first. Use a private staging directory
+containing the verified 5.4 Droidspaces `boot.img` and `vendor.img`, plus
+the paired 5.4 `vendor_boot.img` and `dtbo.img`. In the repository root run
+
+```sh
+python3 wonderful/migration/build.py /path/to/stage54 /path/to/private-output beta54
+python3 wonderful/migration/test_beta54.py /path/to/private-output /path/to/wonderful-lab-095 /path/to/complete
+```
+
+The test uses the same reference directories as `trial.py`. It compares
+the packaged scripts to the sources, exercises both directions, restores
+two history entries, simulates a DTBO write failure and rejects mixed
+images. These ZIP tests use temporary files and simulated recovery I/O.
+The tested 5.4 images booted on hardware through a separate installation.
+Only the 6.1 boot-only path of this ZIP set has run on the handset.

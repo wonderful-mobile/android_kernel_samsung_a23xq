@@ -8,7 +8,7 @@ import build
 import test_smart
 
 # Pin both payloads as a pair. Keep the established smart ZIP unchanged.
-boot_sha = 'fd3f1eb098de39dc5f917c94d6f580eecb7ee033581259f60d42c401eb0eb9de'
+boot_sha = build.ds61_boot
 image_sha = 'fb06764e27eabb101a741441da08a6f8cbed3c83a3be7236fcc2990714ecf260'
 
 
@@ -22,7 +22,7 @@ def main(root, lab, output):
     output.mkdir(parents=True, exist_ok=True)
     for mode in ('smart', 'previous'):
         build.build(root, output, mode, trial=trial)
-    install, = output.glob('*Smart*Droidspaces.zip')
+    install, = output.glob('*6.1-Experimental-Smart*Droidspaces.zip')
     previous, = output.glob('*Previous-Droidspaces.zip')
     with tempfile.TemporaryDirectory() as tmp:
         d = Path(tmp)

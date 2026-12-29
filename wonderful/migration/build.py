@@ -12,13 +12,17 @@ ds54 = {
 }
 sets = json.loads((here / 'images.json').read_text())
 sizes = dict(vendor=1112350720, dtbo=8388608, vendor_boot=100663296, boot=100663296)
-smart = dict(sets['ksun'], boot='8bc9c125101b1b2e4665b55ff655969c8d7b94f5568abe81450fe715a3397e8f')
+ds61_boot = 'fd3f1eb098de39dc5f917c94d6f580eecb7ee033581259f60d42c401eb0eb9de'
+original_boot = '8bc9c125101b1b2e4665b55ff655969c8d7b94f5568abe81450fe715a3397e8f'
+smart = dict(sets['ksun'], boot=original_boot)
 extra = {
     'Image': ('image', '7e68f5b86055bc00b1d6d9c679c295077a213cc9c025c08f533ce7001b7f4695'),
     'magiskboot': ('tool', '9c07b15a7a0cfee8413b4f1f068227938d30cffb6774dac7b8eba0013c58df70'),
     'modules.sha256': ('manifest', 'ce3b6c76566739036ab05c86e56bce9dccf4e038daf415c2eeff9bee49579e6d'),
 }
-special = {'smart': '6.1-Experimental-Smart-KSUN-SUSFS-NoMount', 'previous': 'Restore-Previous'}
+beta54 = dict(sets['restore'], **ds54)
+special = {'beta54': '5.4-Beta-Smart-KSUN-SUSFS-NoMount-Droidspaces',
+           'smart': '6.1-Experimental-Smart-KSUN-SUSFS-NoMount', 'previous': 'Restore-Previous'}
 binary = 'META-INF/com/google/android/update-binary'
 
 
@@ -27,14 +31,26 @@ def sha(path):
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
 
+def target_set(key):
+    if key == 'beta54':
+        return beta54
+    return smart if key in special else sets[key]
+
+
 def script(key):
-    values = ['mode=' + key]
-    target = smart if key in special else sets[key]
+    values = ['mode=' + ('smart' if key == 'beta54' else key)]
+    target = target_set(key)
     helpers = ''
     if key in special:
-        values.extend(f'ds54_{p}={digest}' for p, digest in ds54.items())
-        helpers = (here / 'smart.sh').read_text()
-        values.extend(f'{var}_sha={digest}' for var, digest in extra.values())
+        if key == 'beta54':
+            values.extend(f'{p}_61={digest}' for p, digest in sets['ksun'].items() if p != 'boot')
+            values.extend(['boot_61=' + original_boot, 'boot_ds61=' + ds61_boot])
+            prepare = 'prepare54.sh'
+        else:
+            values.extend(f'ds54_{p}={digest}' for p, digest in ds54.items())
+            values.extend(f'{var}_sha={digest}' for var, digest in extra.values())
+            prepare = 'prepare61.sh'
+        helpers = (here / 'smart.sh').read_text().replace('# PREPARE\n', (here / prepare).read_text())
     for p, size in sizes.items():
         values += [f'{p}_size={size}', f'{p}_old={sets["restore"][p]}',
                    f'{p}_new={target[p]}']
@@ -45,15 +61,18 @@ def build(root, dst, key, *, trial=None):
     restore = key == 'restore'
     name = 'Restore-5.4' if restore else '6.1-Experimental-' + key
     name = special.get(key, name)
-    target = smart if key in special else sets[key]
+    target = target_set(key)
     if trial is not None:
-        if key not in special:
+        if key not in ('smart', 'previous'):
             raise ValueError("Only smart and previous modes support a trial")
         name += '-Droidspaces'
     package = dst / f'Wonderful-A23-0.9.5-{name}.zip'
     source = root / ('local54' if restore else 'local61')
     paths = {p: source / (p + '.img') for p in sizes}
-    if restore:
+    if key == 'beta54':
+        # Use the exact verified four-image set from a separate staging directory.
+        paths = {p: root / (p + '.img') for p in sizes}
+    elif restore:
         paths['boot'] = root / 'mock54/boot.img'
     else:
         paths['boot'] = root / 'migration-work' / ('mock' + key) / 'boot.img'
