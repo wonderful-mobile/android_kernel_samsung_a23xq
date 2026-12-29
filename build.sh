@@ -47,7 +47,7 @@ KSU_SUSFS_SPOOF_UNAME KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
 KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SUS_MAP"
 
 OUT="$SRC/out"
-if [ "${DROIDSPACES:-0}" = 1 ]; then OUT="$SRC/out-droidspaces"; fi
+if [ "${DROIDSPACES:-0}" = 1 ]; then OUT="$SRC/out"; fi
 DIST="$SRC/dist"
 WORK="$SRC/.wonderful" # git-ignored cache for drivers and AnyKernel3
 
