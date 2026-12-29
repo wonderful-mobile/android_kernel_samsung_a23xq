@@ -16,8 +16,8 @@ PROJECT_VERSION="${WONDERFUL_VERSION:-0.9.5}"
 CHANNEL="${WONDERFUL_CHANNEL:-experimental}"
 
 # Upstream GKI 2.0 root drivers pinned to reviewed release tags
-KSUN_REPO="https://github.com/KernelSU-Next/KernelSU-Next"
-KSUN_REF="${KSUN_REF:-4c706b5938665866ebe16944a481a7b91e3396af}" # v3.4.2
+KSUN_REPO="https://github.com/sidex15/KernelSU-Next"
+KSUN_REF="${KSUN_REF:-d999a2aff11575c6e2f520129ecffb7c6058fb02}" # legacy-susfs-v2
 SUKISU_REPO="https://github.com/SukiSU-Nova/SukiSU-Nova"
 SUKISU_REF="${SUKISU_REF:-c60f21b9e00e35e898f8d21e0612465b76b9beec}" # v3.0.0
 BAKASU_REPO="https://github.com/Baka-SU/BakaSU"
@@ -50,7 +50,7 @@ done
 
 case "$ROOT" in
 none)   VARIANT="Vanilla" ;;
-ksun)   VARIANT="KernelSU-Next" ;;
+ksun)   VARIANT="KernelSU-Next-SUSFS" ;;
 sukisu) VARIANT="SukiSU" ;;
 bakasu) VARIANT="BakaSU" ;;
 *)      die "unsupported --root: $ROOT (expected none|ksun|sukisu|bakasu)" ;;
@@ -135,18 +135,21 @@ attach_root() {
 	esac
 
 	info "Fetching $VARIANT GKI 2.0 driver ($ROOT @ ${ref:0:12})"
-	fetch_repo "$url" "$ref" "$WORK/root/$ROOT"
+	local dir="$WORK/root/$ROOT"
+	[ "$ROOT" != ksun ] || dir="$dir-susfs"
+	fetch_repo "$url" "$ref" "$dir"
 
 	if [ "$ROOT" = ksun ]; then
+		git -C "$dir" apply "$TOP/wonderful/ksun-uapi5.patch"
 		export KSU_VERSION_OVERRIDE="${KSU_VERSION_OVERRIDE:-33355}"
 		export KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v3.4.2}"
 		# Quiet avc_spoof pr_info spam if present
-		if [ -f "$WORK/root/$ROOT/kernel/extras.c" ]; then
-			sed -i 's/pr_info("avc_spoof\/slow_avc_audit:/pr_debug("avc_spoof\/slow_avc_audit:/g' "$WORK/root/$ROOT/kernel/extras.c"
+		if [ -f "$dir/kernel/extras.c" ]; then
+			sed -i 's/pr_info("avc_spoof\/slow_avc_audit:/pr_debug("avc_spoof\/slow_avc_audit:/g' "$dir/kernel/extras.c"
 		fi
 	fi
 
-	ln -sfn "../../.wonderful/root/$ROOT/kernel" "$KSRC/drivers/kernelsu"
+	ln -sfn "$dir/kernel" "$KSRC/drivers/kernelsu"
 	grep -q 'drivers/kernelsu/Kconfig' "$KSRC/drivers/Kconfig" || \
 		sed -i '$i source "drivers/kernelsu/Kconfig"' "$KSRC/drivers/Kconfig"
 	grep -q 'kernelsu/' "$KSRC/drivers/Makefile" || \
@@ -170,7 +173,7 @@ bash "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT" \
 kconfig() { "$KSRC/scripts/config" --file "$OUT/.config" "$@"; }
 case "$ROOT" in
 none)   ;;
-ksun)   kconfig --enable KSU --enable KSU_KPROBES_HOOK --disable KSU_MANUAL_HOOK ;;
+ksun)   kconfig --enable KSU --enable KSU_SUSFS --enable KSU_KPROBES_HOOK --disable KSU_MANUAL_HOOK ;;
 sukisu) kconfig --enable KSU --disable KPM --disable KSU_SUSFS ;;
 bakasu) kconfig --enable KSU --disable KSU_MANUAL_HOOK --enable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS ;;
 esac
@@ -185,6 +188,9 @@ MAKE_ARGS=(
 
 make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
+if [ "$ROOT" = ksun ]; then
+	grep -qx CONFIG_KSU_SUSFS=y "$OUT/.config" || die "Missing SUSFS"
+fi
 info "Building Linux 6.1.145 Image & modules ($JOBS jobs)"
 make "${MAKE_ARGS[@]}" Image modules
 
