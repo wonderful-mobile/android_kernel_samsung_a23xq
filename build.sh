@@ -47,6 +47,7 @@ KSU_SUSFS_SPOOF_UNAME KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
 KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SUS_MAP"
 
 OUT="$SRC/out"
+if [ "${DROIDSPACES:-0}" = 1 ]; then OUT="$SRC/out-droidspaces"; fi
 DIST="$SRC/dist"
 WORK="$SRC/.wonderful" # git-ignored cache for drivers and AnyKernel3
 
@@ -131,6 +132,7 @@ $SUSFS && VARIANT="$VARIANT-SUSFS"
 
 # ------------------------------------------------------------- environment --
 
+if [ "${DROIDSPACES:-0}" = 1 ] && $PACKAGE; then die "Droidspaces is offline only pending Android compatibility checks. Use --no-zip"; fi
 # On NixOS, re-run inside the FHS environment from shell.nix so Android's
 # prebuilt clang works.
 if ! $CLEANUP_ONLY && [ -z "${WONDERFUL_FHS:-}" ] && [ -e /etc/NIXOS ]; then
@@ -316,6 +318,12 @@ configure() {
 	full) kconfig --disable LTO_NONE --enable LTO_CLANG --disable THINLTO ;;
 	esac
 
+	if [ "${DROIDSPACES:-0}" = 1 ]; then
+		while IFS= read -r option; do
+			option=${option#CONFIG_}
+			kconfig --enable "${option%=y}"
+		done < wonderful/droidspaces.config
+	fi
 	make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 	grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
 
