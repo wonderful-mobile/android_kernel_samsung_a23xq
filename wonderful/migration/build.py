@@ -6,6 +6,10 @@ import zipfile
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
+ds54 = {
+    'vendor': 'd48fbc4159a93096d4955c2b5026dd0874f47804e9d38a3f612df217a2fce868',
+    'boot': 'e8d2b05ba864d9ff8e85af6ccea17089162d202aaf269ed9372ffc4996ec7a23',
+}
 sets = json.loads((here / 'images.json').read_text())
 sizes = dict(vendor=1112350720, dtbo=8388608, vendor_boot=100663296, boot=100663296)
 smart = dict(sets['ksun'], boot='8bc9c125101b1b2e4665b55ff655969c8d7b94f5568abe81450fe715a3397e8f')
@@ -28,6 +32,7 @@ def script(key):
     target = smart if key in special else sets[key]
     helpers = ''
     if key in special:
+        values.extend(f'ds54_{p}={digest}' for p, digest in ds54.items())
         helpers = (here / 'smart.sh').read_text()
         values.extend(f'{var}_sha={digest}' for var, digest in extra.values())
     for p, size in sizes.items():
@@ -36,11 +41,15 @@ def script(key):
     return (here / 'install.sh').read_text().replace('# SMART', helpers).replace('# CONFIG', '\n'.join(values))
 
 
-def build(root, dst, key):
+def build(root, dst, key, *, trial=None):
     restore = key == 'restore'
     name = 'Restore-5.4' if restore else '6.1-Experimental-' + key
     name = special.get(key, name)
     target = smart if key in special else sets[key]
+    if trial is not None:
+        if key not in special:
+            raise ValueError("Only smart and previous modes support a trial")
+        name += '-Droidspaces'
     package = dst / f'Wonderful-A23-0.9.5-{name}.zip'
     source = root / ('local54' if restore else 'local61')
     paths = {p: source / (p + '.img') for p in sizes}
@@ -53,7 +62,7 @@ def build(root, dst, key):
         paths = {}
     if key == 'smart':
         work = root.parent / 'sus61'
-        paths['boot'] = work / 'mocksus/boot.img'
+        paths['boot'] = work / 'mocksus/boot.img' if trial is None else trial / 'boot.img'
         paths['vendor'] = source / 'ksun/vendor.img'
         paired, = work.glob('*SUSFS-c95210079264-NoMount-paired.zip')
     tmp = package.with_suffix('.partial')
@@ -64,7 +73,10 @@ def build(root, dst, key):
             with zipfile.ZipFile(paired) as original:
                 for item, (_, digest) in extra.items():
                     src = 'tools/magiskboot' if item == 'magiskboot' else item
-                    data = original.read(src)
+                    if trial is not None and item == 'Image':
+                        data = (trial / 'Image').read_bytes()
+                    else:
+                        data = original.read(src)
                     if hashlib.sha256(data).hexdigest() != digest:
                         raise ValueError(item)
                     z.writestr(item, data)

@@ -104,3 +104,38 @@ python3 test.py
 python3 build.py INPUT OUTPUT smart previous > OUTPUT/SHA256SUMS
 python3 test_smart.py OUTPUT
 ```
+
+## Private 0.9.5 Droidspaces trial
+
+These are separate local engineering packages for the tested SM-A236E,
+A236EXXSHEZI1 and TWRP 3.7.1_12-0. Keep the Smart and Restore Previous
+Droidspaces ZIPs together. Leave vendor unmounted and mount decrypted
+Data. The installer requires at least 50% battery. Check SHA256SUMS.
+Do not publish phone vendor images or backup receipts.
+
+On the known 6.1 stack the installer preserves the boot ramdisk and
+updates only boot. Smart checks modified vendor modules before accepting
+a compatible 6.1 update. A complete known 5.4 set, either the original
+paired build or the tested POSIX namespace pair, requires all four
+partitions. Mixed 5.4 sets are rejected. Retain the private backup
+directory and history index for Restore Previous.
+
+Build in a dedicated checkout using the public certificate matching the
+installed modules. The trial never rebuilds KGSL or changes GPU clocks.
+
+```sh
+A23_VENDOR_CERT=/path/to/module-cert.pem bash wonderful/build.sh --root ksun --droidspaces
+python3 wonderful/migration/test_smart.py
+python3 wonderful/migration/trial.py /path/to/complete /path/to/wonderful-lab-095 /path/to/private-output
+```
+
+The first command builds a kernel for validation only. The last command
+requires the pinned, independently verified Image and boot.img under
+the lab's ds61 directory, the existing private migration inputs and
+both reference 5.4 image sets. It checks hashes before packaging and
+rehearses recovery using temporary files. A new build requires a fresh
+ABI, certificate, image and restore audit before updating the pins.
+
+The Android release remains 6.1.145-android14-0-a23xq. Wonderful 0.9.5
+appears in the build version. The trial uses POSIX message queues to
+enable IPC namespaces while keeping System V IPC and IPv6 NAT off.

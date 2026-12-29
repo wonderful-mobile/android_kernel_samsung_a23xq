@@ -56,10 +56,15 @@ repack() {
     boot_new=$(digest "$tmp/boot.img")
 }
 prepare_smart() {
-    if [ "$vendor_before" = "$vendor_old" ] && [ "$dtbo_before" = "$dtbo_old" ] &&
-       [ "$vendor_boot_before" = "$vendor_boot_old" ] && [ "$boot_before" = "$boot_old" ]; then
-        ui "Matched 5.4. Migrating all four partitions"
-        return
+    # Require a complete matching 5.4 pair. Never mix the namespace
+    # kernel with the earlier vendor ABI, even with identical DTBO.
+    if [ "$dtbo_before" = "$dtbo_old" ] && [ "$vendor_boot_before" = "$vendor_boot_old" ]; then
+        case "$vendor_before/$boot_before" in
+            "$vendor_old/$boot_old"|"$ds54_vendor/$ds54_boot")
+                ui "Matched 5.4. Migrating all four partitions"
+                return ;;
+            *) fail "Unrecognized or mixed 5.4 kernel and vendor" ;;
+        esac
     fi
     [ "$dtbo_before" = "$dtbo_new" ] && [ "$vendor_boot_before" = "$vendor_boot_new" ] ||
         fail "Unknown stack. Need the exact paired 5.4 set or compatible 6.1 vendor_boot and DTBO"
