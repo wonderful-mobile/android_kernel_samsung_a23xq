@@ -47,7 +47,7 @@ KSU_SUSFS_SPOOF_UNAME KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
 KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_SUS_MAP"
 
 OUT="$SRC/out"
-if [ "${DROIDSPACES:-0}" = 1 ]; then OUT="$SRC/out"; fi
+if [ "${DROIDSPACES:-0}" = 1 ]; then OUT="$SRC/out-droidspaces"; fi
 DIST="$SRC/dist"
 WORK="$SRC/.wonderful" # git-ignored cache for drivers and AnyKernel3
 
@@ -90,6 +90,8 @@ Usage: ./build.sh [options]
   -h, --help          show this help
 
 The flashable zip is written to dist/.
+DROIDSPACES=1 requires --no-zip and uses out-droidspaces/.
+This experimental configuration requires rebuilt vendor modules.
 
 Environment overrides: KSUN_REF, SUKISU_REF, AK3_REF, TOOLCHAIN_DIR,
 KBUILD_BUILD_USER, KBUILD_BUILD_HOST.
@@ -132,7 +134,7 @@ $SUSFS && VARIANT="$VARIANT-SUSFS"
 
 # ------------------------------------------------------------- environment --
 
-if [ "${DROIDSPACES:-0}" = 1 ] && $PACKAGE; then die "Droidspaces is offline only pending Android compatibility checks. Use --no-zip"; fi
+if [ "${DROIDSPACES:-0}" = 1 ] && $PACKAGE; then die "Droidspaces needs matching vendor modules. Use --no-zip"; fi
 # On NixOS, re-run inside the FHS environment from shell.nix so Android's
 # prebuilt clang works.
 if ! $CLEANUP_ONLY && [ -z "${WONDERFUL_FHS:-}" ] && [ -e /etc/NIXOS ]; then
@@ -326,6 +328,17 @@ configure() {
 	fi
 	make "${MAKE_ARGS[@]}" olddefconfig >/dev/null
 	grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
+
+	if [ "${DROIDSPACES:-0}" = 1 ]; then
+		while IFS= read -r option; do
+			grep -Fqx "$option" "$OUT/.config" || die "Droidspaces requires $option"
+		done < wonderful/droidspaces.config
+		for option in SYSVIPC IP6_NF_NAT; do
+			grep -qx "# CONFIG_$option is not set" "$OUT/.config" ||
+				die "FCM-5 requires CONFIG_$option disabled"
+		done
+		grep -qx 'CONFIG_SCHED_WALT=y' "$OUT/.config" || die "A23 requires WALT"
+	fi
 
 	# Fail early if a requested option did not survive olddefconfig.
 	if [ "$ROOT" != none ]; then
