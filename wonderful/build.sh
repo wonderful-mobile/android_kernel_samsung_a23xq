@@ -141,6 +141,7 @@ attach_root() {
 
 	if [ "$ROOT" = ksun ]; then
 		git -C "$dir" apply "$TOP/wonderful/ksun-uapi5.patch"
+		git -C "$dir" apply "$TOP/wonderful/ksun-61.patch"
 		export KSU_VERSION_OVERRIDE="${KSU_VERSION_OVERRIDE:-33355}"
 		export KSU_VERSION_TAG_OVERRIDE="${KSU_VERSION_TAG_OVERRIDE:-v3.4.2}"
 		# Quiet avc_spoof pr_info spam if present
@@ -173,7 +174,7 @@ bash "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT" \
 kconfig() { "$KSRC/scripts/config" --file "$OUT/.config" "$@"; }
 case "$ROOT" in
 none)   ;;
-ksun)   kconfig --enable KSU --enable KSU_SUSFS --enable KSU_KPROBES_HOOK --disable KSU_MANUAL_HOOK ;;
+ksun)   kconfig --enable KSU --enable KSU_SUSFS --disable KSU_SUSFS_TRY_UMOUNT --enable KSU_KPROBES_HOOK --disable KSU_MANUAL_HOOK ;;
 sukisu) kconfig --enable KSU --disable KPM --disable KSU_SUSFS ;;
 bakasu) kconfig --enable KSU --disable KSU_MANUAL_HOOK --enable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS ;;
 esac
