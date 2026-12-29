@@ -30,6 +30,7 @@ ROOT="ksun"
 JOBS="$(nproc)"
 # Keep the paired vendor driver. The experimental replacement caused early boot failures.
 BUILD_KGSL=false
+DROIDSPACES=false
 
 info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -42,7 +43,7 @@ while [ $# -gt 0 ]; do
 	--no-kgsl) BUILD_KGSL=false; shift ;;
 	--experimental-kgsl) BUILD_KGSL=true; shift ;;
 	-h|--help)
-		echo "Usage: $0 [--root none|ksun|sukisu|bakasu] [--jobs N] [--no-kgsl|--experimental-kgsl]"
+		echo "Usage: $0 [--root none|ksun|sukisu|bakasu] [--jobs N] [--no-kgsl|--experimental-kgsl] [--droidspaces]"
 		exit 0 ;;
 	*) die "unknown option: $1" ;;
 	esac
@@ -163,13 +164,17 @@ attach_root
 generate_build_info
 
 mkdir -p "$OUT" "$DIST"
+extra_configs=()
+if $DROIDSPACES; then
+	extra_configs+=("$TOP/wonderful/droidspaces.config")
+fi
 info "Merging kernel config fragments"
 bash "$KSRC/scripts/kconfig/merge_config.sh" -m -O "$OUT" \
 	"$KSRC/arch/arm64/configs/gki_defconfig" \
 	"$KSRC/arch/arm64/configs/vendor/blair_GKI.config" \
 	"$KSRC/arch/arm64/configs/vendor/ext_config/moto-blair.config" \
 	"$KSRC/arch/arm64/configs/vendor/ext_config/a23xq.config" \
-	"$TOP/wonderful/wonderful.config" >/dev/null
+	"$TOP/wonderful/wonderful.config" "${extra_configs[@]}" >/dev/null
 
 kconfig() { "$KSRC/scripts/config" --file "$OUT/.config" "$@"; }
 case "$ROOT" in
@@ -192,8 +197,24 @@ grep -qx "CONFIG_NOMOUNT=y" "$OUT/.config" || die "NoMount must be built in"
 if [ "$ROOT" = ksun ]; then
 	grep -qx CONFIG_KSU_SUSFS=y "$OUT/.config" || die "Missing SUSFS"
 fi
+if $DROIDSPACES; then
+	for opt in NAMESPACES PID_NS IPC_NS UTS_NS POSIX_MQUEUE NET_NS USER_NS; do
+		grep -qx "CONFIG_$opt=y" "$OUT/.config" || die "Missing CONFIG_$opt"
+	done
+	for opt in SYSVIPC IP6_NF_NAT; do
+		grep -qx "# CONFIG_$opt is not set" "$OUT/.config" || die "Unexpected CONFIG_$opt"
+	done
+fi
+# Keep the Android release and module vermagic identical. Brand uname -v.
+stamp="${KBUILD_BUILD_TIMESTAMP:-$(LC_ALL=C date -u '+%a %b %e %T UTC %Y')}"
+MAKE_ARGS+=("KBUILD_BUILD_TIMESTAMP=Wonderful-$PROJECT_VERSION $stamp")
 info "Building Linux 6.1.145 Image & modules ($JOBS jobs)"
 make "${MAKE_ARGS[@]}" Image modules
+
+if $DROIDSPACES; then
+	ok "Droidspaces lab build complete. Check the A23 vendor ABI before packaging."
+	exit 0
+fi
 
 if $BUILD_KGSL; then
 	info "Building graphics/msm_kgsl.ko (with AdrenoBoost)"
